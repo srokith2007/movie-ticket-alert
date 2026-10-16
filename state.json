@@ -22,14 +22,21 @@
       "requested_date": "20261018",
       "venue_code": "PVPZ",
       "available": true,
-      "checked_at": 1792155805
+      "checked_at": 1792156208
     },
     "baththa|20261019|pvpz|https://in.bookmyshow.com/cinemas/chennai/pvr-palazzo-the-nexus-vijaya-mall/buytickets/PVPZ/20261019": {
       "movie": "Baththa",
       "requested_date": "20261019",
       "venue_code": "PVPZ",
       "available": true,
-      "checked_at": 1792155807
+      "checked_at": 1792156221
+    },
+    "jailer 2|20261018|pvhc|https://in.bookmyshow.com/cinemas/chennai/pvr-ampa-mall-nelson-manickam-road/buytickets/PVHC/20261018": {
+      "movie": "Jailer 2",
+      "requested_date": "20261018",
+      "venue_code": "PVHC",
+      "available": true,
+      "checked_at": 1792156217
     }
   }
 }
