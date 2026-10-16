@@ -172,6 +172,16 @@ def is_available_bms_date(page, target):
     # No session-date metadata means availability cannot be determined.
     for term in ["__NEXT_DATA__", "application/ld+json", "showTime", "sessionId", "api/"]:
         print(f"  {term!r} occurrences: {page.casefold().count(term.casefold())}")
+        
+        print(f"  Requested date occurrences: {page.count(requested)}")
+
+    for term in ["showTime", "sessionId"]:
+        matches = list(re.finditer(re.escape(term), page, re.IGNORECASE))
+        for match in matches[:2]:
+            start = max(0, match.start() - 120)
+            end = min(len(page), match.end() + 180)
+            print(f"  Sample around {term}: {page[start:end]!r}")
+            
     if "showDateCode" not in page:
         print("  UNKNOWN: no showDateCode data in the response.")
         return None
