@@ -1,9 +1,11 @@
+
 {
   "detector": "venue_date",
-  "movie": "Spider-Man: Brand New Day",
-  "requested_date": "20260730",
-  "venue_code": "INTO",
-  "venue_label": "INOX: The Marina Mall, OMR",
-  "url_template": "https://in.bookmyshow.com/movies/chennai/spiderman-brand-new-day/buytickets/ET00502600/{date}",
+  "movie": "Avengers: Doomsday",
+  "requested_date": "20261218",
+  "venue_code": "PVPZ",
+  "venue_label": "PVR: Palazzo, The Nexus Vijaya Mall, Chennai",
+  "url_template": "https://in.bookmyshow.com/cinemas/chennai/pvr-palazzo-the-nexus-vijaya-mall/buytickets/PVPZ/{date}",
   "min_references": 10
 }
+
