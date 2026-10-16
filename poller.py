@@ -278,6 +278,11 @@ def main():
     print(f"Cinema booking links found: {len(venue_links)}")
     print(f"Sample cinema links: {venue_links[:5]}")
     
+    movie = cfg.get("movie", "")
+    print("Movie title occurrences:", page.lower().count(movie.lower()))
+    for term in ["showtime", "showtimes", "available", "booking"]:
+        print(f"'{term}' occurrences:", page.lower().count(term))
+        
     available = is_available(page, cfg)
     print(f"[{label}] available={available} (was {state.get('available')})")
 
