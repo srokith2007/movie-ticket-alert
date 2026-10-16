@@ -290,7 +290,6 @@ def main():
             print("  Previous state preserved.")
             continue
 
-        # Keep the previous state if the result is inconclusive.
         if available is None:
             print("  UNKNOWN: keeping previous state; will retry next run.")
             continue
@@ -298,24 +297,18 @@ def main():
         was_available = bool(previous.get("available", False))
         print(f"  available={available} (was {was_available})")
 
-        # Send an alert only when availability changes to True.
         if available and not was_available:
-            date = str(target["requested_date"])
+            date = target["requested_date"]
             pretty_date = f"{date[6:8]}-{date[4:6]}-{date[:4]}"
+            venue = target.get("venue_label") or target.get("venue_code") or ""
+            venue_line = f"Theatre: {venue}\n" if venue else ""
 
             message = (
-                "🎟️ MOVIE TICKET ALERT\n"
-                "━━━━━━━━━━━━━━━━━━\n\n"
-                f"🎬 Movie: {target['movie']}\n\n"
-                f"📍 Theatre: {target['venue_label']}\n\n"
-                f"📅 Requested date: {pretty_date}\n\n"
-                "🟢 A booking button was detected!\n"
-                "Open BookMyShow to confirm availability "
-                "and select your seats.\n\n"
-                "🔗 BOOK TICKETS NOW:\n"
-                f"{target['target_url']}\n\n"
-                "━━━━━━━━━━━━━━━━━━\n"
-                "🤖 Automated ticket availability alert"
+                f"🎬 Booking just OPENED!\n\n"
+                f"{target.get('movie', 'Movie')}\n"
+                f"{venue_line}"
+                f"Date: {pretty_date}\n\n"
+                f"Book here: {target['target_url']}"
             )
 
             try:
