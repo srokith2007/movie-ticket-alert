@@ -188,22 +188,20 @@ def is_available_bms_date(page_text, cfg):
     return top_date == requested and requested_count >= floor
 
 
+
 def is_available_venue_date(page_text, cfg):
     """
-    Theatre-specific detector: is a given venue bookable on a given date?
-
-    BMS renders a per-venue booking link like
-        /cinemas/chennai/<slug>/buytickets/<venueCode>/<date>
-    only when that venue has live shows for that exact date. Because the date
-    is baked into the link, it can't be confused with the silent fallback
-    (a fallback page carries /<code>/<fallbackDate>, not /<code>/<ourDate>).
-
-    Set venue_code (one) or venue_codes (list). With a list, it's open when
-    ANY of them is bookable for the date.
+    Check for the target cinema/date booking URL.
+    This is only a preliminary check, NOT proof that tickets are bookable.
     """
     date = cfg["requested_date"]
     codes = cfg.get("venue_codes") or [cfg["venue_code"]]
-    return any("/{}/{}".format(code, date) in page_text for code in codes)
+
+    return any(
+        f"/{code}/{date}" in page_text
+        for code in codes
+    )
+
 
 
 def is_available(page_text, cfg):
