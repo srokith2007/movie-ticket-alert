@@ -22,14 +22,14 @@
       "requested_date": "20261018",
       "venue_code": "PVPZ",
       "available": true,
-      "checked_at": 1792155529
+      "checked_at": 1792155805
     },
     "baththa|20261019|pvpz|https://in.bookmyshow.com/cinemas/chennai/pvr-palazzo-the-nexus-vijaya-mall/buytickets/PVPZ/20261019": {
       "movie": "Baththa",
       "requested_date": "20261019",
       "venue_code": "PVPZ",
       "available": true,
-      "checked_at": 1792155536
+      "checked_at": 1792155807
     }
   }
 }
