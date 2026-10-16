@@ -184,7 +184,9 @@ def is_available_bms_date(page_text, cfg):
     counts = Counter(tokens)
     top_date, _ = counts.most_common(1)[0]
     requested_count = counts.get(requested, 0)
-
+    print("Most common dates:", counts.most_common(10))
+    print("Requested date count:", requested_count)
+    
     return top_date == requested and requested_count >= floor
 
 
