@@ -165,6 +165,9 @@ def is_available_bms_date(page, target):
     print(f"  Response length: {len(page)} characters")
     print(f"  showDateCode occurrences: {page.count('showDateCode')}")
     print(f"  Movie title occurrences: {page.casefold().count(movie.casefold())}")
+    print(f"  HTML preview (first 500 chars): {page[:500]!r}")
+    print(f"  HTML preview (last 300 chars): {page[-300:]!r}")
+    print(f"  HTML title tags: {re.findall(r'<title[^>]*>(.*?)</title>', page, re.I | re.S)[:3]}")
 
     # No session-date metadata means availability cannot be determined.
     if "showDateCode" not in page:
