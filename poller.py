@@ -161,33 +161,38 @@ def fetch(cfg):
     return resp.text
 
 
+
 def is_available_bms_date(page_text, cfg):
-    """
-    BookMyShow-specific detector for "a given date has opened for booking".
-
-    BMS only renders showtimes for the date currently being displayed, and it
-    silently falls back to the nearest available date when you request a date
-    that hasn't opened yet. So the requested date (e.g. 20260720) sits at a
-    low ~3 count (just the date-strip navigation) until it opens, at which
-    point its showtimes render and it becomes the *dominant* date token.
-
-    Rule: open when the requested date is the most-referenced date token on
-    the page and it clears a small floor (well above strip-only noise).
-    """
-    requested = cfg["requested_date"]  # e.g. "20260720"
+    requested = cfg["requested_date"]
+    movie = cfg.get("movie", "").strip()
     floor = cfg.get("min_references", 10)
 
+    # Count date references in the fetched page.
     tokens = re.findall(r"20\d{6}", page_text)
-    if not tokens:
+    if not tokens or not movie:
         return False
 
     counts = Counter(tokens)
     top_date, _ = counts.most_common(1)[0]
     requested_count = counts.get(requested, 0)
-    print("Most common dates:", counts.most_common(10))
+
+    # Check whether the requested movie name appears in the page.
+    page_text_clean = re.sub(r"<[^>]+>", " ", page_text)
+    normalize = lambda s: re.sub(
+        r"[^a-z0-9]+", "", s.lower()
+    )
+    movie_found = normalize(movie) in normalize(page_text_clean)
+
+    print("Most common dates:", counts.most_common(5))
     print("Requested date count:", requested_count)
-    
-    return top_date == requested and requested_count >= floor
+    print("Movie title found:", movie_found)
+
+    return (
+        top_date == requested
+        and requested_count >= floor
+        and movie_found
+    )
+
 
 
 
