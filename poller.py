@@ -1,4 +1,7 @@
 
+#!/usr/bin/env python3
+"""BookMyShow movie-ticket alert watcher."""
+
 import json
 import os
 import re
@@ -10,17 +13,20 @@ from pathlib import Path
 import requests
 
 ROOT = Path(__file__).resolve().parent
-CONFIG_PATH = ROOT / "config.json"
-STATE_PATH = ROOT / "state.json"
+CONFIG_PATH = Path(os.environ.get("CONFIG_PATH", ROOT / "config.json"))
+STATE_PATH = Path(os.environ.get("STATE_PATH", ROOT / "state.json"))
 
-DEFAULT_HEADERS = {
+HEADERS = {
     "User-Agent": (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
         "AppleWebKit/537.36 (KHTML, like Gecko) "
         "Chrome/131.0.0.0 Safari/537.36"
     ),
-    "Accept": "text/html,application/xhtml+xml,application/json,*/*",
-    "Accept-Language": "en-IN,en;q=0.9",
+    "Accept": (
+        "text/html,application/xhtml+xml,application/json,"
+        "application/xml;q=0.9,*/*;q=0.8"
+    ),
+    "Accept-Language": "en-IN,en-US;q=0.9,en;q=0.8",
 }
 
 
@@ -31,148 +37,110 @@ def load_json(path, default):
     except FileNotFoundError:
         return default
     except json.JSONDecodeError as exc:
-        raise ValueError(
-            f"Invalid JSON in {path.name}: {exc}"
-        ) from exc
+        raise ValueError(f"Invalid JSON in {path.name}: {exc}") from exc
 
 
-def save_json(path, value):
-    temporary_path = path.with_suffix(".tmp")
-    temporary_path.write_text(
-        json.dumps(value, indent=2, ensure_ascii=False) + "\n",
+def save_json(path, data):
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary.write_text(
+        json.dumps(data, indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",
     )
-    temporary_path.replace(path)
+    temporary.replace(path)
 
 
 def load_targets(config):
     movies = config.get("movies")
-
     if not isinstance(movies, list) or not movies:
-        raise ValueError(
-            "config.json must contain a non-empty movies list."
-        )
+        raise ValueError("config.json needs a non-empty movies list.")
 
     targets = []
 
     for entry in movies:
         movie = str(entry.get("movie", "")).strip()
-        requested_date = str(
-            entry.get("requested_date", "")
-        ).strip()
+        date = str(entry.get("requested_date", "")).strip()
         theatres = entry.get("theatres", [])
 
         if not movie:
             raise ValueError("A movie name is missing.")
-
-        if not re.fullmatch(r"20\d{6}", requested_date):
-            raise ValueError(
-                f"Invalid date for {movie}: {requested_date}. "
-                "Use YYYYMMDD."
-            )
-
+        if not re.fullmatch(r"20\d{6}", date):
+            raise ValueError(f"Invalid date for {movie}: {date!r}")
         if not isinstance(theatres, list) or not theatres:
-            raise ValueError(
-                f"No theatres configured for {movie}."
-            )
+            raise ValueError(f"No theatres configured for {movie}.")
 
         for theatre in theatres:
-            venue_code = str(
-                theatre.get("venue_code", "")
-            ).strip()
-            venue_label = str(
-                theatre.get("venue_label", venue_code)
-            ).strip()
+            venue = str(theatre.get("venue_code", "")).strip()
+            label = str(theatre.get("venue_label", venue)).strip()
             template = str(
-                theatre.get(
-                    "url_template",
-                    config.get("url_template", ""),
-                )
+                theatre.get("url_template", config.get("url_template", ""))
             ).strip()
 
-            if not venue_code:
-                raise ValueError(
-                    f"Missing venue_code for {movie}."
-                )
-
+            if not venue:
+                raise ValueError(f"Missing venue_code for {movie}.")
             if "{date}" not in template:
                 raise ValueError(
-                    f"The URL template for {venue_label} "
-                    "must contain {date}."
+                    f"URL template for {label!r} must contain {{date}}."
                 )
 
-            try:
-                url = template.format(
-                    date=requested_date,
-                    venue_code=venue_code,
-                    movie=urllib.parse.quote(movie),
-                )
-            except (KeyError, ValueError) as exc:
-                raise ValueError(
-                    f"Invalid URL template: {template}"
-                ) from exc
-
-            key = "|".join(
-                [
-                    movie.casefold(),
-                    requested_date,
-                    venue_code.casefold(),
-                    url,
-                ]
+            url = template.format(
+                date=date,
+                venue_code=venue,
+                movie=urllib.parse.quote(movie),
             )
+            key = "|".join([movie.casefold(), date, venue.casefold(), url])
 
-            targets.append(
-                {
-                    "movie": movie,
-                    "requested_date": requested_date,
-                    "venue_code": venue_code,
-                    "venue_label": venue_label,
-                    "requested_date": requested_date,
-                    "target_url": url,
-                    "target_key": key,
-                    "detector": config.get(
-                        "detector", "bms_date"
-                    ),
-                }
-            )
+            targets.append({
+                "movie": movie,
+                "requested_date": date,
+                "venue_code": venue,
+                "venue_label": label,
+                "target_url": url,
+                "target_key": key,
+                "detector": config.get("detector", "bms_date"),
+            })
 
-    unique = {}
-    for target in targets:
-        unique[target["target_key"]] = target
-
+    unique = {target["target_key"]: target for target in targets}
     return list(unique.values())
 
 
 def fetch(target):
-    scraper_key = os.environ.get(
-        "SCRAPERAPI_KEY", ""
-    ).strip()
+    scraper_key = os.environ.get("SCRAPERAPI_KEY", "").strip()
 
     if scraper_key:
-        api_url = "https://api.scraperapi.com/"
         response = requests.get(
-            api_url,
+            "https://api.scraperapi.com/",
             params={
                 "api_key": scraper_key,
                 "country_code": "in",
                 "url": target["target_url"],
             },
-            headers=DEFAULT_HEADERS,
+            headers=HEADERS,
             timeout=90,
         )
     else:
         proxy = os.environ.get("PROXY_URL", "").strip()
-        proxies = (
-            {"http": proxy, "https": proxy}
-            if proxy
-            else None
-        )
+        proxies = {"http": proxy, "https": proxy} if proxy else None
 
-        response = requests.get(
+        session = requests.Session()
+        session.headers.update(HEADERS)
+
+        try:
+            session.get(
+                "https://in.bookmyshow.com/",
+                timeout=30,
+                proxies=proxies,
+            )
+        except requests.RequestException:
+            pass
+
+        response = session.get(
             target["target_url"],
-            headers=DEFAULT_HEADERS,
             timeout=45,
             proxies=proxies,
+            headers={
+                "Referer":
+                    "https://in.bookmyshow.com/explore/movies-chennai"
+            },
         )
 
     response.raise_for_status()
@@ -184,189 +152,138 @@ def fetch(target):
 
 
 def normalize(value):
-    return re.sub(
-        r"[^a-z0-9]",
-        "",
-        str(value).casefold(),
-    )
+    return re.sub(r"[^a-z0-9]", "", str(value).casefold())
 
 
-def is_available_bms_date(page_text, target):
-    """Return True, False, or None when availability is unknown.
-
-    True: an exact-date show with a matching enabled Book button
-          was detected.
-    False: recognizable movie/show data was found, but no
-           matching bookable show was detected.
-    None: the response does not contain enough trustworthy data.
-    """
+def is_available_bms_date(page, target):
+    """Return True, False, or None when the response is inconclusive."""
     movie = target["movie"]
     requested = target["requested_date"]
     wanted = normalize(movie)
 
-    print(
-        f"  Response: {len(page_text)} characters; "
-        f"showDateCode occurrences: "
-        f"{page_text.count('showDateCode')}"
-    )
+    print(f"  Response length: {len(page)} characters")
+    print(f"  showDateCode occurrences: {page.count('showDateCode')}")
+    print(f"  Movie title occurrences: {page.casefold().count(movie.casefold())}")
 
-    # The previous response contained no showDateCode and no movie
-    # titles. In that situation, a negative result is not trustworthy.
-    if "showDateCode" not in page_text:
-        print(
-            "  UNKNOWN: response contains no showDateCode data. "
-            "Not marking tickets unavailable."
-        )
+    # No session-date metadata means availability cannot be determined.
+    if "showDateCode" not in page:
+        print("  UNKNOWN: no showDateCode data in the response.")
         return None
 
-    # Split into likely movie cards, but do not assume that a card
-    # exists if BookMyShow has changed its page structure.
     sections = re.split(
         r'(?=<div\b[^>]*class=["\'][^"\']*sc-1412vr2-0)',
-        page_text,
+        page,
         flags=re.IGNORECASE,
     )
 
     matching_sections = []
-
     for section in sections:
         plain = re.sub(r"<[^>]+>", " ", section)
-        plain = (
-            plain.replace("&amp;", "&")
-            .replace("&#x27;", "'")
-            .replace("&quot;", '"')
-            .replace("&#39;", "'")
-        )
-
-        if wanted in normalize(plain):
+        if wanted and wanted in normalize(plain):
             matching_sections.append(section)
 
     if not matching_sections:
-        print(
-            f"  UNKNOWN: no identifiable section for {movie!r}. "
-            "The page format or response may have changed."
-        )
+        print(f"  UNKNOWN: could not identify the {movie!r} section.")
         return None
 
-    # Check each session's date inside the matching movie section.
-    show_pattern = re.compile(
-        r'"additionalData"\s*:\s*\{'
-        r'[^{}]*?'
-        r'"sessionId"\s*:\s*"([^"]+)"'
-        r'[^{}]*?'
-        r'"availStatus"\s*:\s*"([^"]+)"'
-        r'[^{}]*?'
-        r'"showDateCode"\s*:\s*"(20\d{6})"'
-        r'[^{}]*?'
-        r'"showDateTime"\s*:\s*"([^"]+)"'
-        r'[^{}]*?'
-        r'"showTimeCode"\s*:\s*"([^"]+)"'
-        r'[^{}]*?'
-        r'"showTime"\s*:\s*"([^"]+)"'
-        r'[^{}]*?'
-        r'"attributes"\s*:\s*"([^"]*)"',
-        re.IGNORECASE,
-    )
-
-    found_date_session = False
+    exact_date_seen = False
 
     for section in matching_sections:
-        for match in show_pattern.finditer(section):
-            (
-                session_id,
-                avail_status,
-                show_date,
-                show_datetime,
-                show_time_code,
-                show_time,
-                attributes,
-            ) = match.groups()
+        # Each additionalData object is inspected independently.
+        objects = re.findall(
+            r'"additionalData"\s*:\s*(\{[^{}]*\})',
+            section,
+            flags=re.IGNORECASE,
+        )
 
-            if show_date != requested:
+        for obj in objects:
+            date_match = re.search(
+                r'"showDateCode"\s*:\s*"(20\d{6})"',
+                obj,
+                flags=re.IGNORECASE,
+            )
+
+            if not date_match or date_match.group(1) != requested:
                 continue
 
-            found_date_session = True
+            exact_date_seen = True
 
-            # Only match a button whose accessible label names this
-            # session's showtime.
+            time_match = re.search(
+                r'"showTime"\s*:\s*"([^"]+)"',
+                obj,
+                flags=re.IGNORECASE,
+            )
+            show_time = time_match.group(1) if time_match else ""
+
+            session_match = re.search(
+                r'"sessionId"\s*:\s*"([^"]+)"',
+                obj,
+                flags=re.IGNORECASE,
+            )
+            session_id = (
+                session_match.group(1) if session_match else "unknown"
+            )
+
             buttons = re.findall(
                 r"<[^>]*\brole=[\"']button[\"'][^>]*>",
                 section,
-                re.IGNORECASE,
+                flags=re.IGNORECASE,
             )
 
             for button in buttons:
                 label = re.search(
                     r'\baria-label=["\']Book\s+([^"\']+)["\']',
                     button,
-                    re.IGNORECASE,
+                    flags=re.IGNORECASE,
                 )
 
                 if not label:
                     continue
 
-                if normalize(label.group(1)) != normalize(show_time):
+                if show_time and normalize(label.group(1)) != normalize(show_time):
                     continue
 
-                disabled = re.search(
+                if re.search(
                     r'\baria-disabled=["\']true["\']',
                     button,
-                    re.IGNORECASE,
-                )
-
-                if disabled:
+                    flags=re.IGNORECASE,
+                ):
                     continue
 
                 print(
-                    f"  Exact-date show detected: {show_time}; "
-                    f"session={session_id}; "
-                    f"availability status={avail_status}."
+                    f"  Bookable show detected for {requested}, "
+                    f"time={show_time or 'unknown'}, session={session_id}."
                 )
                 return True
 
-    if found_date_session:
+    if exact_date_seen:
         print(
-            "  Exact-date session data exists, but a matching "
-            "enabled Book button was not found."
-        )
-        print(
-            "  UNKNOWN: refusing to report unavailable because "
-            "the button structure may have changed."
+            "  UNKNOWN: exact-date session found, but its enabled "
+            "Book button could not be verified."
         )
         return None
 
-    # Do not claim the target date is unavailable merely because
-    # a regex failed to find a session in the expected format.
     print(
-        "  UNKNOWN: the movie section exists, but no matching "
-        "exact-date session was parsed. The detector may need "
-        "to be adapted to the current response."
+        "  UNKNOWN: the expected exact-date session was not parsed. "
+        "The page format may have changed."
     )
     return None
 
 
-def is_available(page_text, target):
+def is_available(page, target):
     detector = target.get("detector", "bms_date")
-
     if detector == "bms_date":
-        return is_available_bms_date(page_text, target)
-
-    raise ValueError(
-        f"Unsupported detector: {detector!r}"
-    )
+        return is_available_bms_date(page, target)
+    raise ValueError(f"Unsupported detector: {detector!r}")
 
 
 def send_telegram(message):
-    token = os.environ.get(
-        "TELEGRAM_BOT_TOKEN", ""
-    ).strip()
-    chat_id = os.environ.get(
-        "TELEGRAM_CHAT_ID", ""
-    ).strip()
+    token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
 
     if not token or not chat_id:
         raise RuntimeError(
-            "Missing TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID."
+            "Missing TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID secret."
         )
 
     response = requests.post(
@@ -380,101 +297,73 @@ def send_telegram(message):
     )
     response.raise_for_status()
 
-    result = response.json()
-    if not result.get("ok"):
-        raise RuntimeError(
-            f"Telegram did not confirm the message: {result}"
-        )
+    if not response.json().get("ok"):
+        raise RuntimeError("Telegram did not confirm the message.")
 
 
 def main():
     config = load_json(CONFIG_PATH, {})
     targets = load_targets(config)
-
-    state = load_json(
-        STATE_PATH,
-        {"targets": {}},
-    )
+    state = load_json(STATE_PATH, {"targets": {}})
 
     if not isinstance(state, dict):
         state = {"targets": {}}
 
-    target_states = state.setdefault("targets", {})
+    states = state.setdefault("targets", {})
+    if not isinstance(states, dict):
+        states = {}
+        state["targets"] = states
 
-    if not isinstance(target_states, dict):
-        target_states = {}
-        state["targets"] = target_states
-
-    print(
-        f"Checking {len(targets)} movie/date/theatre "
-        "combination(s)."
-    )
+    print(f"Checking {len(targets)} configured target(s).")
 
     for target in targets:
         label = (
-            f"{target['movie']} @ "
-            f"{target['requested_date']} | "
+            f"{target['movie']} @ {target['requested_date']} | "
             f"{target['venue_label']}"
         )
-
         print(f"\n[{label}]")
         print(f"  URL: {target['target_url']}")
 
-        previous = target_states.get(
-            target["target_key"], {}
-        )
+        previous = states.get(target["target_key"], {})
 
         try:
             page = fetch(target)
             available = is_available(page, target)
         except Exception as exc:
-            print(
-                f"  ERROR: {type(exc).__name__}: {exc}"
-            )
+            print(f"  ERROR: {type(exc).__name__}: {exc}")
             print("  Previous state preserved.")
             continue
 
-        # None means the response cannot support a reliable decision.
-        # Preserve state and wait for the next scheduled run.
+        # Never save an inconclusive result as unavailable.
         if available is None:
-            print(
-                "  Status UNKNOWN. State unchanged; "
-                "will retry on the next run."
-            )
+            print("  UNKNOWN: keeping previous state; will retry next run.")
             continue
 
-        was_available = bool(
-            previous.get("available", False)
-        )
-
-        print(
-            f"  available={available} "
-            f"(was {was_available})"
-        )
+        was_available = bool(previous.get("available", False))
+        print(f"  available={available} (was {was_available})")
 
         if available and not was_available:
+            date = target["requested_date"]
+            pretty_date = f"{date[6:8]}-{date[4:6]}-{date[:4]}"
+
             message = (
                 "🎟️ Movie booking may be open!\n"
                 f"Movie: {target['movie']}\n"
-                f"Date: {target['requested_date']}\n"
                 f"Theatre: {target['venue_label']}\n"
+                f"Date: {pretty_date}\n"
                 f"BookMyShow: {target['target_url']}\n\n"
-                "Open the link to confirm the showtime "
-                "and complete booking."
+                "Open the link to confirm the showtime and complete booking."
             )
 
             try:
                 send_telegram(message)
                 print("  Telegram alert sent.")
             except Exception as exc:
-                print(
-                    f"  TELEGRAM ERROR: "
-                    f"{type(exc).__name__}: {exc}"
-                )
-                print("  Previous state preserved.")
+                print(f"  TELEGRAM ERROR: {type(exc).__name__}: {exc}")
+                print("  Previous state preserved so the alert can retry.")
                 continue
 
-        target_states[target["target_key"]] = {
+        states[target["target_key"]] = {
             "movie": target["movie"],
             "requested_date": target["requested_date"],
             "venue_code": target["venue_code"],
@@ -490,9 +379,5 @@ if __name__ == "__main__":
     try:
         main()
     except Exception as exc:
-        print(
-            f"FATAL: {type(exc).__name__}: {exc}",
-            file=sys.stderr,
-        )
+        print(f"FATAL: {type(exc).__name__}: {exc}", file=sys.stderr)
         sys.exit(1)
-
