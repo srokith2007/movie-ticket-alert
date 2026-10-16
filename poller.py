@@ -113,6 +113,7 @@ def fetch(target):
                 "api_key": scraper_key,
                 "country_code": "in",
                 "url": target["target_url"],
+                "render": "true",
             },
             headers=HEADERS,
             timeout=90,
