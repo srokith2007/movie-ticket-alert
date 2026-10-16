@@ -1,6 +1,6 @@
 
 {
-  "detector": "venue_date",
+  "detector": "bms_date",
   "movie": "Avengers: Doomsday",
   "requested_date": "20261218",
   "venue_code": "PVPZ",
