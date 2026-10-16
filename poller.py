@@ -298,6 +298,10 @@ def main():
 
     return 0
 
-
 if __name__ == "__main__":
-    raise SystemExit(main())
+    cfg = load_config()
+    send_telegram(
+        cfg["telegram_bot_token"],
+        cfg["telegram_chat_id"],
+        "✅ Movie Alert test successful! Telegram notifications are working."
+    )
