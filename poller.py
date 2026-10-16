@@ -156,134 +156,73 @@ def normalize(value):
     return re.sub(r"[^a-z0-9]", "", str(value).casefold())
 
 
+
 def is_available_bms_date(page, target):
-    """Return True, False, or None when the response is inconclusive."""
-    movie = target["movie"]
-    requested = target["requested_date"]
+    """Detect a bookable show for the configured movie and date."""
+    movie = target["movie"].strip()
+    requested = str(target["requested_date"])
     wanted = normalize(movie)
 
-    print(f"  Response length: {len(page)} characters")
-    print(f"  showDateCode occurrences: {page.count('showDateCode')}")
-    print(f"  Movie title occurrences: {page.casefold().count(movie.casefold())}")
-    print(f"  HTML preview (first 500 chars): {page[:500]!r}")
-    print(f"  HTML preview (last 300 chars): {page[-300:]!r}")
-    print(f"  HTML title tags: {re.findall(r'<title[^>]*>(.*?)</title>', page, re.I | re.S)[:3]}")
+    # Confirm the response includes a booking URL for the requested date.
+    page_dates = re.findall(
+        r"/buytickets/[^\"'<> ]*/(20\d{6})",
+        page,
+    )
 
-    # No session-date metadata means availability cannot be determined.
-    for term in ["__NEXT_DATA__", "application/ld+json", "showTime", "sessionId", "api/"]:
-        print(f"  {term!r} occurrences: {page.casefold().count(term.casefold())}")
-        
-        print(f"  Requested date occurrences: {page.count(requested)}")
+    print(f"  Booking page dates: {sorted(set(page_dates))}")
 
-    for term in ["showTime", "sessionId"]:
-        matches = list(re.finditer(re.escape(term), page, re.IGNORECASE))
-        for match in matches[:2]:
-            start = max(0, match.start() - 120)
-            end = min(len(page), match.end() + 180)
-            print(f"  Sample around {term}: {page[start:end]!r}")
-            
-    if "showDateCode" not in page:
-        print("  UNKNOWN: no showDateCode data in the response.")
+    if requested not in page_dates:
+        print("  UNKNOWN: requested date not confirmed in booking URLs.")
         return None
 
+    # Use the same movie-section pattern as the working Jailer 2 script.
     sections = re.split(
-        r'(?=<div\b[^>]*class=["\'][^"\']*sc-1412vr2-0)',
+        r'(?=<div class="sc-1412vr2-0\b)',
         page,
-        flags=re.IGNORECASE,
     )
 
     matching_sections = []
+
     for section in sections:
         plain = re.sub(r"<[^>]+>", " ", section)
-        if wanted and wanted in normalize(plain):
+
+        if wanted in normalize(plain):
             matching_sections.append(section)
 
     if not matching_sections:
-        print(f"  UNKNOWN: could not identify the {movie!r} section.")
+        print(f"  UNKNOWN: could not identify movie section for {movie}.")
         return None
 
-    exact_date_seen = False
-
     for section in matching_sections:
-        # Each additionalData object is inspected independently.
-        objects = re.findall(
-            r'"additionalData"\s*:\s*(\{[^{}]*\})',
+        buttons = re.findall(
+            r"<div\b[^>]*\brole=\"button\"[^>]*>",
             section,
-            flags=re.IGNORECASE,
+            re.IGNORECASE,
         )
 
-        for obj in objects:
-            date_match = re.search(
-                r'"showDateCode"\s*:\s*"(20\d{6})"',
-                obj,
-                flags=re.IGNORECASE,
+        for button in buttons:
+            is_book_button = re.search(
+                r'\baria-label="Book[^"]*"',
+                button,
+                re.IGNORECASE,
             )
 
-            if not date_match or date_match.group(1) != requested:
-                continue
-
-            exact_date_seen = True
-
-            time_match = re.search(
-                r'"showTime"\s*:\s*"([^"]+)"',
-                obj,
-                flags=re.IGNORECASE,
-            )
-            show_time = time_match.group(1) if time_match else ""
-
-            session_match = re.search(
-                r'"sessionId"\s*:\s*"([^"]+)"',
-                obj,
-                flags=re.IGNORECASE,
-            )
-            session_id = (
-                session_match.group(1) if session_match else "unknown"
+            is_disabled = re.search(
+                r'\baria-disabled="true"',
+                button,
+                re.IGNORECASE,
             )
 
-            buttons = re.findall(
-                r"<[^>]*\brole=[\"']button[\"'][^>]*>",
-                section,
-                flags=re.IGNORECASE,
-            )
-
-            for button in buttons:
-                label = re.search(
-                    r'\baria-label=["\']Book\s+([^"\']+)["\']',
-                    button,
-                    flags=re.IGNORECASE,
-                )
-
-                if not label:
-                    continue
-
-                if show_time and normalize(label.group(1)) != normalize(show_time):
-                    continue
-
-                if re.search(
-                    r'\baria-disabled=["\']true["\']',
-                    button,
-                    flags=re.IGNORECASE,
-                ):
-                    continue
-
+            if is_book_button and not is_disabled:
                 print(
-                    f"  Bookable show detected for {requested}, "
-                    f"time={show_time or 'unknown'}, session={session_id}."
+                    f"  Bookable show detected: "
+                    f"{movie} on {requested}."
                 )
                 return True
 
-    if exact_date_seen:
-        print(
-            "  UNKNOWN: exact-date session found, but its enabled "
-            "Book button could not be verified."
-        )
-        return None
+    print(f"  No enabled Book button found for {movie} on {requested}.")
+    return False
 
-    print(
-        "  UNKNOWN: the expected exact-date session was not parsed. "
-        "The page format may have changed."
-    )
-    return None
 
 
 def is_available(page, target):
