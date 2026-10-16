@@ -1,17 +1,27 @@
-
 {
   "detector": "bms_date",
-  "venue_code": "PVPZ",
-  "venue_label": "PVR: Palazzo, The Nexus Vijaya Mall, Chennai",
-  "url_template": "https://in.bookmyshow.com/cinemas/chennai/pvr-palazzo-the-nexus-vijaya-mall/buytickets/PVPZ/{date}",
   "movies": [
     {
       "movie": "Godzilla Minus Zero",
-      "requested_date": "20261106"
+      "requested_date": "20261106",
+      "theatres": [
+        {
+          "venue_code": "PVPZ",
+          "venue_label": "PVR: Palazzo, The Nexus Vijaya Mall, Chennai",
+          "url_template": "https://in.bookmyshow.com/cinemas/chennai/pvr-palazzo-the-nexus-vijaya-mall/buytickets/PVPZ/{date}"
+        }
+      ]
     },
     {
       "movie": "Ramayana",
-      "requested_date": "20261105"
+      "requested_date": "20261105",
+      "theatres": [
+        {
+          "venue_code": "PVPZ",
+          "venue_label": "PVR: Palazzo, The Nexus Vijaya Mall, Chennai",
+          "url_template": "https://in.bookmyshow.com/cinemas/chennai/pvr-palazzo-the-nexus-vijaya-mall/buytickets/PVPZ/{date}"
+        }
+      ]
     }
   ]
 }
