@@ -44,6 +44,27 @@
       "venue_code": "PVHC",
       "available": true,
       "checked_at": 1792156740
+    },
+    "street fighter|20261018|pvpz|https://in.bookmyshow.com/cinemas/chennai/pvr-palazzo-the-nexus-vijaya-mall/buytickets/PVPZ/20261018": {
+      "movie": "Street Fighter",
+      "requested_date": "20261018",
+      "venue_code": "PVPZ",
+      "available": true,
+      "checked_at": 1792157153
+    },
+    "drones|20261019|pvpz|https://in.bookmyshow.com/cinemas/chennai/pvr-palazzo-the-nexus-vijaya-mall/buytickets/PVPZ/20261019": {
+      "movie": "Drones",
+      "requested_date": "20261019",
+      "venue_code": "PVPZ",
+      "available": true,
+      "checked_at": 1792157155
+    },
+    "drones|20261019|pvhc|https://in.bookmyshow.com/cinemas/chennai/pvr-ampa-mall-nelson-manickam-road/buytickets/PVHC/20261019": {
+      "movie": "Drones",
+      "requested_date": "20261019",
+      "venue_code": "PVHC",
+      "available": true,
+      "checked_at": 1792157161
     }
   }
 }
