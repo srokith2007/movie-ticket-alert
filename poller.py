@@ -163,49 +163,70 @@ def fetch(cfg):
 
 
 
+
 def is_available_bms_date(page_text, cfg):
-    requested = cfg["requested_date"]
+    requested = str(cfg["requested_date"])
     movie = cfg.get("movie", "").strip()
 
-    # Require the requested date to appear in the fetched page.
-    if requested not in page_text:
-        print("Requested date not found in page.")
+    if not movie or not requested:
         return False
 
-    # Find movie listings and their nearby showtime buttons.
-    movie_pattern = re.compile(
-        r'<a[^>]*href="[^"]*/movies/[^"]*"[^>]*>'
-        r'[^<]*' + re.escape(movie) + r'[^<]*</a>',
-        re.IGNORECASE
+    # Verify that BookMyShow returned the requested date's
+    # venue booking page, not a fallback date.
+    page_dates = re.findall(
+        r"/buytickets/[^\"'<> ]*/(20\d{6})",
+        page_text
     )
 
-    matches = list(movie_pattern.finditer(page_text))
-    print(f"Matching movie listings: {len(matches)}")
+    print("Venue page dates:", sorted(set(page_dates)))
 
-    for match in matches:
-        # Inspect the nearby HTML around the movie listing.
-        section = page_text[match.start():match.start() + 12000]
+    if requested not in page_dates:
+        print("Requested date page not returned; ignoring result.")
+        return False
 
-        # A showtime with aria-disabled="true" is not bookable.
-        # Look for at least one active Book button in this section.
+    # Split the HTML into movie listing sections.
+    sections = re.split(
+        r'(?=<div class="sc-1412vr2-0\b)',
+        page_text
+    )
+
+    def normalize(value):
+        return re.sub(r"[^a-z0-9]", "", value.lower())
+
+    wanted = normalize(movie)
+
+    for section in sections:
+        plain = re.sub(r"<[^>]+>", " ", section)
+
+        if wanted not in normalize(plain):
+            continue
+
+        # Look for actual Book buttons within this movie section.
         buttons = re.findall(
-            r'<div\b[^>]*role="button"[^>]*aria-label="Book[^"]*"[^>]*>',
+            r"<div\b[^>]*role=\"button\"[^>]*>",
             section,
             re.IGNORECASE
         )
 
-        active_buttons = [
-            button for button in buttons
-            if not re.search(r'aria-disabled="true"|disabled=""', button,
-                             re.IGNORECASE)
-        ]
+        for button in buttons:
+            is_book_button = re.search(
+                r'aria-label="Book[^"]*"',
+                button,
+                re.IGNORECASE
+            )
+            is_disabled = re.search(
+                r'aria-disabled="true"',
+                button,
+                re.IGNORECASE
+            )
 
-        if active_buttons:
-            print(f"Active showtime buttons found for {movie}.")
-            return True
+            if is_book_button and not is_disabled:
+                print(f"Bookable showtime found for {movie}.")
+                return True
 
-    print(f"No active showtime buttons found for {movie}.")
+    print(f"No bookable showtime found for {movie} on {requested}.")
     return False
+
 
 
 
@@ -309,9 +330,16 @@ def main():
 
     
     available = is_available(page, cfg)
+
+    target_key = "|".join([
+    cfg.get("movie", ""),
+    str(cfg.get("requested_date", "")),
+    cfg.get("venue_code", "")])
+    new_target = state.get("target_key") != target_key
+    
     print(f"[{label}] available={available} (was {state.get('available')})")
 
-    if available and not state.get("available"):
+    if available and (not state.get("available") or new_target):
         if cfg.get("detector") in ("bms_date", "venue_date"):
             rd = cfg["requested_date"]
             pretty = f"{rd[6:8]}-{rd[4:6]}-{rd[0:4]}"
@@ -335,8 +363,9 @@ def main():
         print(f"[{label}] notification sent")
 
     # Persist current state so we don't re-alert every run.
-    if available != state.get("available"):
+    if available != state.get("available") or new_target:
         state["available"] = available
+        state["target_key"] = target_key
         state["checked_at"] = int(time.time())
         save_json(STATE_PATH, state)
 
