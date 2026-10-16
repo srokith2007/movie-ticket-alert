@@ -2,8 +2,8 @@
   "detector": "bms_date",
   "movies": [
     {
-      "movie": "Godzilla Minus Zero",
-      "requested_date": "20261106",
+      "movie": "Jailer 2",
+      "requested_date": "20261018",
       "theatres": [
         {
           "venue_code": "PVPZ",
@@ -13,8 +13,8 @@
       ]
     },
     {
-      "movie": "Ramayana",
-      "requested_date": "20261105",
+      "movie": "Baththa",
+      "requested_date": "20261019",
       "theatres": [
         {
           "venue_code": "PVPZ",
