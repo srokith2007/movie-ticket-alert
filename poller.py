@@ -263,9 +263,16 @@ def main():
         # Transient network/blocking errors shouldn't crash the workflow.
         print(f"[{label}] fetch failed: {exc}")
         return 0
+        
+    venue_links = re.findall(
+    r"https?://[^\"' ]*/cinemas/[^\"' ]*/buytickets/[^\"' ]*",
+    page
+    )
+
     print(f"Page response length: {len(page)} characters")
-    print(f"Contains target venue code: {cfg.get('venue_code', '') in page}")
-    print(f"Contains requested date: {cfg['requested_date'] in page}")
+    print(f"Cinema booking links found: {len(venue_links)}")
+    print(f"Sample cinema links: {venue_links[:5]}")
+    
     available = is_available(page, cfg)
     print(f"[{label}] available={available} (was {state.get('available')})")
 
