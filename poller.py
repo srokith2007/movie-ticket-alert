@@ -298,17 +298,27 @@ def main():
         print(f"  available={available} (was {was_available})")
 
         if available and not was_available:
+            
             date = target["requested_date"]
             pretty_date = f"{date[6:8]}-{date[4:6]}-{date[:4]}"
 
             message = (
-                "🎟️ Movie booking may be open!\n"
-                f"Movie: {target['movie']}\n"
-                f"Theatre: {target['venue_label']}\n"
-                f"Date: {pretty_date}\n"
-                f"BookMyShow: {target['target_url']}\n\n"
-                "Open the link to confirm the showtime and complete booking."
+                "🎟️ <b>MOVIE TICKET ALERT</b>\n"
+                "━━━━━━━━━━━━━━━━━━\n\n"
+                f"🎬 <b>{target['movie']}</b>\n\n"
+                "📍 <b>Theatre</b>\n"
+                f"{target['venue_label']}\n\n"
+                "📅 <b>Requested date</b>\n"
+                f"{pretty_date}\n\n"
+                "🟢 <b>Booking button detected!</b>\n"
+                "Open BookMyShow to confirm availability "
+                "and select your seats.\n\n"
+                f'🔗 <a href="{target["target_url"]}">'
+                "BOOK TICKETS NOW</a>\n\n"
+                "━━━━━━━━━━━━━━━━━━\n"
+                "🤖 <i>Automated ticket availability alert</i>"
             )
+
 
             try:
                 send_telegram(message)
