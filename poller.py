@@ -256,6 +256,7 @@ def send_telegram(message):
         raise RuntimeError("Telegram did not confirm the message.")
 
 
+
 def main():
     config = load_json(CONFIG_PATH, {})
     targets = load_targets(config)
@@ -289,7 +290,7 @@ def main():
             print("  Previous state preserved.")
             continue
 
-        # Never save an inconclusive result as unavailable.
+        # Keep the previous state if the result is inconclusive.
         if available is None:
             print("  UNKNOWN: keeping previous state; will retry next run.")
             continue
@@ -297,28 +298,25 @@ def main():
         was_available = bool(previous.get("available", False))
         print(f"  available={available} (was {was_available})")
 
+        # Send an alert only when availability changes to True.
         if available and not was_available:
-            
-            date = target["requested_date"]
+            date = str(target["requested_date"])
             pretty_date = f"{date[6:8]}-{date[4:6]}-{date[:4]}"
 
             message = (
-                "🎟️ <b>MOVIE TICKET ALERT</b>\n"
+                "🎟️ MOVIE TICKET ALERT\n"
                 "━━━━━━━━━━━━━━━━━━\n\n"
-                f"🎬 <b>{target['movie']}</b>\n\n"
-                "📍 <b>Theatre</b>\n"
-                f"{target['venue_label']}\n\n"
-                "📅 <b>Requested date</b>\n"
-                f"{pretty_date}\n\n"
-                "🟢 <b>Booking button detected!</b>\n"
+                f"🎬 Movie: {target['movie']}\n\n"
+                f"📍 Theatre: {target['venue_label']}\n\n"
+                f"📅 Requested date: {pretty_date}\n\n"
+                "🟢 A booking button was detected!\n"
                 "Open BookMyShow to confirm availability "
                 "and select your seats.\n\n"
-                f'🔗 <a href="{target["target_url"]}">'
-                "BOOK TICKETS NOW</a>\n\n"
+                "🔗 BOOK TICKETS NOW:\n"
+                f"{target['target_url']}\n\n"
                 "━━━━━━━━━━━━━━━━━━\n"
-                "🤖 <i>Automated ticket availability alert</i>"
+                "🤖 Automated ticket availability alert"
             )
-
 
             try:
                 send_telegram(message)
@@ -338,6 +336,7 @@ def main():
 
     save_json(STATE_PATH, state)
     print("\nFinished checking configured targets.")
+
 
 
 if __name__ == "__main__":
