@@ -123,28 +123,29 @@ def normalize(value):
 
 
 def is_available_bms_date(page_text, target):
-    """Return True only when the requested date and a matching active Book button are present."""
+    """Detect a show only when BookMyShow's show object has the exact target date.
+
+    BookMyShow can serve a nearby bookable date for a future-date request. The
+    URL and date-picker are not reliable; the per-show ``showDateCode`` is.
+    """
     requested = target["requested_date"]
     movie = target["movie"]
-    venue_code = target["venue_code"]
+    wanted = normalize(movie)
 
-    # The BMS cinema page can silently serve today's page for a future date.
-    # Require the returned HTML to contain a booking-page URL for the requested date.
-    venue_links = re.findall(
-        r"/buytickets/[^\"'<>\s)\]]*/(20\d{6})(?:[\"'<>/?#\s)\]]|$)",
-        page_text,
+    # This shape comes from BookMyShow's serialized showtime data. Keep the
+    # date attached to the individual session instead of trusting the page URL.
+    show_pattern = re.compile(
+        r'"additionalData":\{"sessionId":"(\d+)","availStatus":"(\d+)",'
+        r'[^}]*?"showDateCode":"(20\d{6})","showDateTime":"(\d{12})",'
+        r'"showTimeCode":"\d+","showTime":"([^"]+)","attributes":"([^"]*)"',
         re.IGNORECASE,
     )
-    page_dates = sorted(set(venue_links))
-    print(f"  Venue page dates: {page_dates}")
-    if requested not in page_dates:
-        print(f"  Requested date {requested} not returned; ignoring fallback page.")
-        return False
 
-    wanted = normalize(movie)
-    # BMS commonly groups each listing in a div with this class prefix.
+    # Each card starts with this BookMyShow class prefix in the current page.
+    # If the markup changes, fail closed rather than guessing from unrelated shows.
     sections = re.split(r'(?=<div class="sc-1412vr2-0\b)', page_text)
     matching_sections = 0
+    target_date_sessions = 0
 
     for section in sections:
         plain = re.sub(r"<[^>]+>", " ", section)
@@ -153,22 +154,34 @@ def is_available_bms_date(page_text, target):
             continue
         matching_sections += 1
 
-        # Accept only a visible Book button that is not marked disabled.
-        buttons = re.findall(
-            r"<[^>]*\brole=[\"']button[\"'][^>]*>", section, re.IGNORECASE
-        )
-        for button in buttons:
-            if not re.search(r"\baria-label=[\"']Book\b", button, re.IGNORECASE):
+        for match in show_pattern.finditer(section):
+            session_id, avail_status, show_date, show_datetime, show_time, attributes = match.groups()
+            if show_date != requested:
                 continue
-            if re.search(r"\baria-disabled=[\"']true[\"']", button, re.IGNORECASE):
-                continue
-            print(f"  Active Book button found in a listing matching {movie!r}.")
-            return True
 
-    if matching_sections:
-        print(f"  Found {matching_sections} listing section(s) for {movie}, but no active Book button.")
+            target_date_sessions += 1
+            # Match the session's own time to an enabled Book button in the same
+            # movie card. A disabled Book button must not trigger an alert.
+            buttons = re.findall(
+                r'<[^>]*\brole=["\']button["\'][^>]*>', section, re.IGNORECASE
+            )
+            for button in buttons:
+                label = re.search(r'\baria-label=["\']Book\s+([^"\']+)["\']', button, re.IGNORECASE)
+                if not label or normalize(label.group(1)) != normalize(show_time):
+                    continue
+                if re.search(r'\baria-disabled=["\']true["\']', button, re.IGNORECASE):
+                    continue
+                print(
+                    f"  Exact-date show found: {movie} on {requested} at {show_time} "
+                    f"(session {session_id}, availability status {avail_status})."
+                )
+                return True
+
+    print(f"  Matching movie sections: {matching_sections}.")
+    if target_date_sessions:
+        print(f"  Found {target_date_sessions} target-date session(s), but no enabled matching Book button.")
     else:
-        print(f"  No listing section found for {movie!r}.")
+        print(f"  No show object for {movie!r} has showDateCode={requested}.")
     return False
 
 
@@ -262,3 +275,4 @@ if __name__ == "__main__":
     except Exception as exc:
         print(f"FATAL: {type(exc).__name__}: {exc}", file=sys.stderr)
         sys.exit(1)
+
