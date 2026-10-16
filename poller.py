@@ -282,7 +282,17 @@ def main():
     print("Movie title occurrences:", page.lower().count(movie.lower()))
     for term in ["showtime", "showtimes", "available", "booking"]:
         print(f"'{term}' occurrences:", page.lower().count(term))
-        
+
+    
+    matches = list(re.finditer("Jailer 2", page, re.IGNORECASE))
+
+    for i, match in enumerate(matches[:2]):
+        start = max(0, match.start() - 300)
+        end = min(len(page), match.end() + 500)
+        print(f"Movie HTML sample {i + 1}:")
+        print(page[start:end])
+
+    
     available = is_available(page, cfg)
     print(f"[{label}] available={available} (was {state.get('available')})")
 
