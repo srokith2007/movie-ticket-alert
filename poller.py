@@ -162,36 +162,51 @@ def fetch(cfg):
 
 
 
+
 def is_available_bms_date(page_text, cfg):
     requested = cfg["requested_date"]
     movie = cfg.get("movie", "").strip()
-    floor = cfg.get("min_references", 10)
 
-    # Count date references in the fetched page.
-    tokens = re.findall(r"20\d{6}", page_text)
-    if not tokens or not movie:
+    # Require the requested date to appear in the fetched page.
+    if requested not in page_text:
+        print("Requested date not found in page.")
         return False
 
-    counts = Counter(tokens)
-    top_date, _ = counts.most_common(1)[0]
-    requested_count = counts.get(requested, 0)
-
-    # Check whether the requested movie name appears in the page.
-    page_text_clean = re.sub(r"<[^>]+>", " ", page_text)
-    normalize = lambda s: re.sub(
-        r"[^a-z0-9]+", "", s.lower()
+    # Find movie listings and their nearby showtime buttons.
+    movie_pattern = re.compile(
+        r'<a[^>]*href="[^"]*/movies/[^"]*"[^>]*>'
+        r'[^<]*' + re.escape(movie) + r'[^<]*</a>',
+        re.IGNORECASE
     )
-    movie_found = normalize(movie) in normalize(page_text_clean)
 
-    print("Most common dates:", counts.most_common(5))
-    print("Requested date count:", requested_count)
-    print("Movie title found:", movie_found)
+    matches = list(movie_pattern.finditer(page_text))
+    print(f"Matching movie listings: {len(matches)}")
 
-    return (
-        top_date == requested
-        and requested_count >= floor
-        and movie_found
-    )
+    for match in matches:
+        # Inspect the nearby HTML around the movie listing.
+        section = page_text[match.start():match.start() + 12000]
+
+        # A showtime with aria-disabled="true" is not bookable.
+        # Look for at least one active Book button in this section.
+        buttons = re.findall(
+            r'<div\b[^>]*role="button"[^>]*aria-label="Book[^"]*"[^>]*>',
+            section,
+            re.IGNORECASE
+        )
+
+        active_buttons = [
+            button for button in buttons
+            if not re.search(r'aria-disabled="true"|disabled=""', button,
+                             re.IGNORECASE)
+        ]
+
+        if active_buttons:
+            print(f"Active showtime buttons found for {movie}.")
+            return True
+
+    print(f"No active showtime buttons found for {movie}.")
+    return False
+
 
 
 
