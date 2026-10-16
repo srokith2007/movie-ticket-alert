@@ -170,6 +170,8 @@ def is_available_bms_date(page, target):
     print(f"  HTML title tags: {re.findall(r'<title[^>]*>(.*?)</title>', page, re.I | re.S)[:3]}")
 
     # No session-date metadata means availability cannot be determined.
+    for term in ["__NEXT_DATA__", "application/ld+json", "showTime", "sessionId", "api/"]:
+        print(f"  {term!r} occurrences: {page.casefold().count(term.casefold())}")
     if "showDateCode" not in page:
         print("  UNKNOWN: no showDateCode data in the response.")
         return None
