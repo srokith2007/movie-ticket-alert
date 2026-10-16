@@ -230,6 +230,11 @@ def main():
         try:
             page = fetch(target)
             print(f"  Page response length: {len(page)} characters")
+            print(f"Contains showDateCode: {'showDateCode' in page_text}")
+            print(f"Contains Godzilla: {'Godzilla' in page_text}")
+            print(f"Contains Ramayana: {'Ramayana' in page_text}")
+            print(f"showDateCode occurrences: {page_text.count('showDateCode')}")
+            print(f"Sample date codes: {re.findall(r'showDateCode.{0,30}', page_text)[:5]}")
             available = is_available(page, target)
         except Exception as exc:
             # Do not overwrite a previous state when a request fails; this avoids
