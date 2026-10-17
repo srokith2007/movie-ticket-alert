@@ -49,22 +49,22 @@
       "movie": "Street Fighter",
       "requested_date": "20261018",
       "venue_code": "PVPZ",
-      "available": false,
-      "checked_at": 1792265707
+      "available": true,
+      "checked_at": 1792273466
     },
     "drones|20261019|pvpz|https://in.bookmyshow.com/cinemas/chennai/pvr-palazzo-the-nexus-vijaya-mall/buytickets/PVPZ/20261019": {
       "movie": "Drones",
       "requested_date": "20261019",
       "venue_code": "PVPZ",
-      "available": false,
-      "checked_at": 1792265709
+      "available": true,
+      "checked_at": 1792273474
     },
     "drones|20261019|pvhc|https://in.bookmyshow.com/cinemas/chennai/pvr-ampa-mall-nelson-manickam-road/buytickets/PVHC/20261019": {
       "movie": "Drones",
       "requested_date": "20261019",
       "venue_code": "PVHC",
       "available": true,
-      "checked_at": 1792265711
+      "checked_at": 1792273476
     }
   }
 }
