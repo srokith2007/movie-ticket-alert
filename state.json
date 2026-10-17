@@ -50,21 +50,21 @@
       "requested_date": "20261018",
       "venue_code": "PVPZ",
       "available": true,
-      "checked_at": 1792203767
+      "checked_at": 1792220738
     },
     "drones|20261019|pvpz|https://in.bookmyshow.com/cinemas/chennai/pvr-palazzo-the-nexus-vijaya-mall/buytickets/PVPZ/20261019": {
       "movie": "Drones",
       "requested_date": "20261019",
       "venue_code": "PVPZ",
       "available": true,
-      "checked_at": 1792203769
+      "checked_at": 1792220740
     },
     "drones|20261019|pvhc|https://in.bookmyshow.com/cinemas/chennai/pvr-ampa-mall-nelson-manickam-road/buytickets/PVHC/20261019": {
       "movie": "Drones",
       "requested_date": "20261019",
       "venue_code": "PVHC",
       "available": true,
-      "checked_at": 1792203795
+      "checked_at": 1792220746
     }
   }
 }
