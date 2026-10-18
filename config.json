@@ -1,30 +1,15 @@
+
 {
   "detector": "bms_date",
   "movies": [
     {
-      "movie": "Street Fighter",
+      "movie": "Jailer",
       "requested_date": "20261018",
       "theatres": [
         {
           "venue_code": "PVPZ",
           "venue_label": "PVR: Palazzo, The Nexus Vijaya Mall, Chennai",
           "url_template": "https://in.bookmyshow.com/cinemas/chennai/pvr-palazzo-the-nexus-vijaya-mall/buytickets/PVPZ/{date}"
-        }
-      ]
-    },
-    {
-      "movie": "Drones",
-      "requested_date": "20261019",
-      "theatres": [
-        {
-          "venue_code": "PVPZ",
-          "venue_label": "PVR: Palazzo, The Nexus Vijaya Mall, Chennai",
-          "url_template": "https://in.bookmyshow.com/cinemas/chennai/pvr-palazzo-the-nexus-vijaya-mall/buytickets/PVPZ/{date}"
-        },
-        {
-          "venue_code": "PVHC",
-          "venue_label": "PVR AMPA Mall, Nelson Manickam Road, Chennai",
-          "url_template": "https://in.bookmyshow.com/cinemas/chennai/pvr-ampa-mall-nelson-manickam-road/buytickets/PVHC/{date}"
         }
       ]
     }
