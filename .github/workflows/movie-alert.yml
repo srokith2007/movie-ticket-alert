@@ -3,14 +3,13 @@ name: Movie Ticket Alert
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "*/15 * * * *"
 
 jobs:
   check-bookings:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+
     steps:
       - name: Download project
         uses: actions/checkout@v4
@@ -22,7 +21,7 @@ jobs:
 
       - name: Install dependencies
         run: pip install -r requirements.txt
-        
+
       - name: Check movie bookings
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -39,4 +38,3 @@ jobs:
             git commit -m "Update movie alert state"
             git push
           fi
-
