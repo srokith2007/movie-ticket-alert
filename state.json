@@ -72,6 +72,13 @@
       "venue_code": "PVPZ",
       "available": true,
       "checked_at": 1792308518
+    },
+    "drones|20261018|pvpz|https://in.bookmyshow.com/cinemas/chennai/pvr-palazzo-the-nexus-vijaya-mall/buytickets/PVPZ/20261018": {
+      "movie": "Drones",
+      "requested_date": "20261018",
+      "venue_code": "PVPZ",
+      "available": true,
+      "checked_at": 1792308596
     }
   }
 }
