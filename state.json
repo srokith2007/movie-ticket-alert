@@ -6,6 +6,13 @@
       "venue_code": "PVPZ",
       "available": true,
       "checked_at": 1792309350
+    },
+    "jailer 2|20261018|pvpz|https://in.bookmyshow.com/cinemas/chennai/pvr-palazzo-the-nexus-vijaya-mall/buytickets/PVPZ/20261018": {
+      "movie": "Jailer 2",
+      "requested_date": "20261018",
+      "venue_code": "PVPZ",
+      "available": true,
+      "checked_at": 1792309429
     }
   }
 }
