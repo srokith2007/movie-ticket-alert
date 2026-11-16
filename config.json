@@ -1,27 +1,10 @@
+
 {
-  "detector": "bms_date",
-  "movies": [
-    {
-      "movie": "Ramayana",
-      "requested_date": "20261105",
-      "theatres": [
-        {
-          "venue_code": "PVPZ",
-          "venue_label": "PVR: Palazzo, The Nexus Vijaya Mall, Chennai",
-          "url_template": "https://in.bookmyshow.com/cinemas/chennai/pvr-palazzo-the-nexus-vijaya-mall/buytickets/PVPZ/{date}"
-        }
-      ]
-    },
-    {
-      "movie": "Godzilla Minus Zero",
-      "requested_date": "20261106",
-      "theatres": [
-        {
-          "venue_code": "PVPZ",
-          "venue_label": "PVR: Palazzo, The Nexus Vijaya Mall, Chennai",
-          "url_template": "https://in.bookmyshow.com/cinemas/chennai/pvr-palazzo-the-nexus-vijaya-mall/buytickets/PVPZ/{date}"
-        }
-      ]
-    }
-  ]
+  "detector": "venue_date",
+  "movie": "Avengers: Doomsday",
+  "requested_date": "20261217",
+  "venue_code": "PVPZ",
+  "venue_label": "PVR Palazzo, The Nexus Vijaya Mall, Chennai",
+  "url_template": "https://in.bookmyshow.com/movies/chennai/avengers-doomsday/buytickets/EVENT_CODE/{date}"
 }
+
