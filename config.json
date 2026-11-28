@@ -4,14 +4,14 @@
   "movies": [
     {
       "movie": "Avengers: Doomsday",
-      "requested_date": "20261217",
+      "requested_date": "20261218",
       "theatres": [
         {
           "venue_code": "PVPZ",
           "venue_label": "PVR Palazzo, The Nexus Vijaya Mall, Chennai",
           "screen": "MS-Infinity Vsn",
           "format": "3D",
-          "language": "English",
+          "language": "Tamil",
           "url_template": "https://in.bookmyshow.com/movies/chennai/avengers-doomsday/buytickets/EVENT_CODE/{date}"
         }
       ]
