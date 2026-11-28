@@ -71,6 +71,9 @@ def load_targets(config):
         for theatre in theatres:
             venue = str(theatre.get("venue_code", "")).strip()
             label = str(theatre.get("venue_label", venue)).strip()
+            screen = str(theatre.get("screen", "")).strip()
+            show_format = str(theatre.get("format", "")).strip()
+            language = str(theatre.get("language", "")).strip()
             template = str(
                 theatre.get("url_template", config.get("url_template", ""))
             ).strip()
@@ -81,19 +84,32 @@ def load_targets(config):
                 raise ValueError(
                     f"URL template for {label!r} must contain {{date}}."
                 )
+            if "EVENT_CODE" in template:
+                print(
+                    f"WARNING: {label} URL still contains EVENT_CODE placeholder; "
+                    "replace it with a real BookMyShow event code."
+                )
 
             url = template.format(
                 date=date,
                 venue_code=venue,
                 movie=urllib.parse.quote(movie),
             )
-            key = "|".join([movie.casefold(), date, venue.casefold(), url])
+
+            key = "|".join([
+                movie.casefold(), date, venue.casefold(),
+                screen.casefold(), show_format.casefold(),
+                language.casefold(), url,
+            ])
 
             targets.append({
                 "movie": movie,
                 "requested_date": date,
                 "venue_code": venue,
                 "venue_label": label,
+                "screen": screen,
+                "format": show_format,
+                "language": language,
                 "target_url": url,
                 "target_key": key,
                 "detector": config.get("detector", "bms_date"),
@@ -158,42 +174,70 @@ def normalize(value):
 
 
 def is_available_bms_date(page, target):
-    """Detect a bookable show for the configured movie and date."""
+    """Conservatively detect a bookable movie section matching configured labels."""
     movie = target["movie"].strip()
     requested = str(target["requested_date"])
-    wanted = normalize(movie)
+    wanted_movie = normalize(movie)
 
-    # Confirm the response includes a booking URL for the requested date.
     page_dates = re.findall(
         r"/buytickets/[^\"'<> ]*/(20\d{6})",
         page,
     )
-
     print(f"  Booking page dates: {sorted(set(page_dates))}")
 
     if requested not in page_dates:
         print("  UNKNOWN: requested date not confirmed in booking URLs.")
         return None
 
-    # Use the same movie-section pattern as the working Jailer 2 script.
     sections = re.split(
         r'(?=<div class="sc-1412vr2-0\b)',
         page,
     )
 
     matching_sections = []
-
     for section in sections:
         plain = re.sub(r"<[^>]+>", " ", section)
-
-        if wanted in normalize(plain):
+        if wanted_movie in normalize(plain):
             matching_sections.append(section)
 
     if not matching_sections:
         print(f"  UNKNOWN: could not identify movie section for {movie}.")
         return None
 
+    required_filters = {
+        "screen": target.get("screen", ""),
+        "format": target.get("format", ""),
+        "language": target.get("language", ""),
+    }
+    required_filters = {
+        name: value.strip()
+        for name, value in required_filters.items()
+        if value and value.strip()
+    }
+
+    if not required_filters:
+        print("  UNKNOWN: no screen/format/language filters configured.")
+        return None
+
+    saw_matching_labels = False
+
     for section in matching_sections:
+        plain = re.sub(r"<[^>]+>", " ", section)
+        normalized_section = normalize(plain)
+
+        missing = [
+            name for name, value in required_filters.items()
+            if normalize(value) not in normalized_section
+        ]
+        if missing:
+            print(
+                "  Filter labels not found in movie section: "
+                + ", ".join(missing)
+            )
+            continue
+
+        saw_matching_labels = True
+
         buttons = re.findall(
             r"<div\b[^>]*\brole=\"button\"[^>]*>",
             section,
@@ -202,27 +246,37 @@ def is_available_bms_date(page, target):
 
         for button in buttons:
             is_book_button = re.search(
-                r'\baria-label="Book[^"]*"',
+                r'\baria-label=\"Book[^\"]*\"',
                 button,
                 re.IGNORECASE,
             )
-
             is_disabled = re.search(
-                r'\baria-disabled="true"',
+                r'\baria-disabled=\"true\"',
                 button,
                 re.IGNORECASE,
             )
 
             if is_book_button and not is_disabled:
                 print(
-                    f"  Bookable show detected: "
-                    f"{movie} on {requested}."
+                    "  POSSIBLE MATCH: configured screen/format/language "
+                    "labels and an enabled Book button occur in the same "
+                    "movie section."
+                )
+                print(
+                    "  WARNING: this parser cannot yet prove the labels and "
+                    "button belong to the same individual show card."
                 )
                 return True
 
-    print(f"  No enabled Book button found for {movie} on {requested}.")
-    return False
+    if not saw_matching_labels:
+        print(
+            "  UNKNOWN: configured screen/format/language labels were not "
+            "all found in the movie section."
+        )
+        return None
 
+    print("  No enabled Book button found in a section with matching labels.")
+    return False
 
 
 def is_available(page, target):
@@ -304,11 +358,15 @@ def main():
             venue_line = f"Theatre: {venue}\n" if venue else ""
 
             message = (
-                f"🎬 Booking just OPENED!\n\n"
-                f"{target.get('movie', 'Movie')}\n"
+                f"🎬 MATCHING SHOW MAY BE BOOKABLE!\\n\\n"
+                f"Movie: {target.get('movie', 'Movie')}\\n"
                 f"{venue_line}"
-                f"Date: {pretty_date}\n\n"
-                f"Book here: {target['target_url']}"
+                f"Screen: {target.get('screen', 'Not specified')}\\n"
+                f"Format: {target.get('format', 'Not specified')}\\n"
+                f"Language: {target.get('language', 'Not specified')}\\n"
+                f"Date: {pretty_date}\\n\\n"
+                f"Book here: {target['target_url']}\\n\\n"
+                f"Please verify the exact show before payment."
             )
 
             try:
@@ -323,6 +381,9 @@ def main():
             "movie": target["movie"],
             "requested_date": target["requested_date"],
             "venue_code": target["venue_code"],
+            "screen": target.get("screen", ""),
+            "format": target.get("format", ""),
+            "language": target.get("language", ""),
             "available": available,
             "checked_at": int(time.time()),
         }
