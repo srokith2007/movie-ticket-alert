@@ -9,6 +9,7 @@ import re
 import sys
 import time
 import urllib.parse
+from html.parser import HTMLParser
 from pathlib import Path
 
 import requests
@@ -190,9 +191,67 @@ def normalize(value):
     return re.sub(r"[^a-z0-9]", "", str(value).casefold())
 
 
-def is_available_bms_date(page, target):
-    """Conservatively detect a bookable movie section matching configured labels."""
+class ShowCardParser(HTMLParser):
+    """Collect div containers and the Book buttons contained in each one."""
 
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.stack = []
+        self.nodes = []
+        self.skip_depth = 0
+
+    def handle_starttag(self, tag, attrs):
+        attrs = {key.lower(): (value or "") for key, value in attrs}
+        if tag.lower() in ("script", "style"):
+            self.skip_depth += 1
+            return
+
+        if self.skip_depth:
+            return
+
+        if tag.lower() == "div":
+            node = {"text": [], "buttons": [], "attrs": attrs}
+            self.nodes.append(node)
+            self.stack.append(node)
+
+        if attrs.get("role", "").lower() == "button":
+            aria_label = attrs.get("aria-label", "").strip()
+            if aria_label.casefold().startswith("book"):
+                button = {
+                    "aria_label": aria_label,
+                    "aria_disabled": attrs.get("aria-disabled", "").casefold() == "true",
+                    "disabled": "disabled" in attrs,
+                }
+                # Attach the button to every containing div. A candidate
+                # container must contain both this button and all filter text.
+                for node in self.stack:
+                    node["buttons"].append(button)
+
+    def handle_endtag(self, tag):
+        if tag.lower() in ("script", "style") and self.skip_depth:
+            self.skip_depth -= 1
+            return
+
+        if self.skip_depth:
+            return
+
+        if tag.lower() == "div" and self.stack:
+            self.stack.pop()
+
+    def handle_data(self, data):
+        if self.skip_depth or not data.strip():
+            return
+        for node in self.stack:
+            node["text"].append(data)
+
+
+def is_available_bms_date(page, target):
+    """
+    Detect availability only when all configured labels and an enabled
+    Book button occur inside the same reasonably small div container.
+
+    If the page structure does not provide enough evidence, return None.
+    """
     movie = target["movie"].strip()
     requested = str(target["requested_date"])
     wanted_movie = normalize(movie)
@@ -214,10 +273,8 @@ def is_available_bms_date(page, target):
     )
 
     matching_sections = []
-
     for section in sections:
         plain = re.sub(r"<[^>]+>", " ", section)
-
         if wanted_movie in normalize(plain):
             matching_sections.append(section)
 
@@ -226,87 +283,93 @@ def is_available_bms_date(page, target):
         return None
 
     required_filters = {
-        "screen": target.get("screen", ""),
-        "format": target.get("format", ""),
-        "language": target.get("language", ""),
+        "screen": target.get("screen", "").strip(),
+        "format": target.get("format", "").strip(),
+        "language": target.get("language", "").strip(),
     }
-
     required_filters = {
-        name: value.strip()
+        name: value
         for name, value in required_filters.items()
-        if value and value.strip()
+        if value
     }
 
     if not required_filters:
         print("  UNKNOWN: no screen/format/language filters configured.")
         return None
 
-    saw_matching_labels = False
+    saw_filter_text = False
+    saw_matching_card = False
 
     for section in matching_sections:
-        plain = re.sub(r"<[^>]+>", " ", section)
-        normalized_section = normalize(plain)
-
-        missing = [
-            name
-            for name, value in required_filters.items()
-            if normalize(value) not in normalized_section
-        ]
-
-        if missing:
-            print(
-                "  Filter labels not found in movie section: "
-                + ", ".join(missing)
-            )
+        parser = ShowCardParser()
+        try:
+            parser.feed(section)
+            parser.close()
+        except Exception as exc:
+            print(f"  UNKNOWN: could not parse show-card HTML: {exc}")
             continue
 
-        saw_matching_labels = True
-
-        buttons = re.findall(
-            r"<div\b[^>]*\brole=\"button\"[^>]*>",
-            section,
-            re.IGNORECASE,
+        candidate_nodes = sorted(
+            parser.nodes,
+            key=lambda item: len(" ".join(item["text"])),
         )
 
-        for button in buttons:
-            is_book_button = re.search(
-                r'\baria-label=\"Book[^\"]*\"',
-                button,
-                re.IGNORECASE,
-            )
+        for node in candidate_nodes:
+            card_text = " ".join(node["text"])
+            normalized_card = normalize(card_text)
 
-            is_disabled = re.search(
-                r'\baria-disabled=\"true\"',
-                button,
-                re.IGNORECASE,
-            )
+            missing = [
+                name
+                for name, value in required_filters.items()
+                if normalize(value) not in normalized_card
+            ]
 
-            if is_book_button and not is_disabled:
+            if missing:
+                continue
+
+            saw_filter_text = True
+
+            # A very large container may be the whole movie section, not
+            # one show card. Never trust filters found only in such a wrapper.
+            if len(card_text) > 800:
+                continue
+
+            if not node["buttons"]:
+                continue
+
+            saw_matching_card = True
+
+            if any(
+                not button["aria_disabled"] and not button["disabled"]
+                for button in node["buttons"]
+            ):
                 print(
-                    "  POSSIBLE MATCH: configured screen/format/language "
-                    "labels and an enabled Book button occur in the same "
-                    "movie section."
+                    "  VERIFIED MATCH: configured screen, format, language "
+                    "and an enabled Book button occur in the same show-card "
+                    "container."
                 )
-
-                print(
-                    "  WARNING: this parser cannot yet prove the labels and "
-                    "button belong to the same individual show card."
-                )
-
                 return True
 
-    if not saw_matching_labels:
+    if saw_matching_card:
+        print(
+            "  NOT AVAILABLE: a matching show-card container was found, "
+            "but its Book button is disabled."
+        )
+        return False
+
+    if saw_filter_text:
+        print(
+            "  UNKNOWN: filter labels were found, but not together with a "
+            "Book button inside a sufficiently small show-card container."
+        )
+    else:
         print(
             "  UNKNOWN: configured screen/format/language labels were not "
-            "all found in the movie section."
+            "all found together in a show-card container."
         )
-        return None
 
-    print(
-        "  No enabled Book button found in a section with matching labels."
-    )
-
-    return False
+    print("  No availability alert will be sent for an UNKNOWN result.")
+    return None
 
 
 def is_available(page, target):
