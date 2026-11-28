@@ -1,4 +1,5 @@
 
+
 #!/usr/bin/env python3
 """BookMyShow movie-ticket alert watcher."""
 
@@ -37,7 +38,9 @@ def load_json(path, default):
     except FileNotFoundError:
         return default
     except json.JSONDecodeError as exc:
-        raise ValueError(f"Invalid JSON in {path.name}: {exc}") from exc
+        raise ValueError(
+            f"Invalid JSON in {path.name}: {exc}"
+        ) from exc
 
 
 def save_json(path, data):
@@ -51,6 +54,7 @@ def save_json(path, data):
 
 def load_targets(config):
     movies = config.get("movies")
+
     if not isinstance(movies, list) or not movies:
         raise ValueError("config.json needs a non-empty movies list.")
 
@@ -63,8 +67,10 @@ def load_targets(config):
 
         if not movie:
             raise ValueError("A movie name is missing.")
+
         if not re.fullmatch(r"20\d{6}", date):
             raise ValueError(f"Invalid date for {movie}: {date!r}")
+
         if not isinstance(theatres, list) or not theatres:
             raise ValueError(f"No theatres configured for {movie}.")
 
@@ -74,20 +80,23 @@ def load_targets(config):
             screen = str(theatre.get("screen", "")).strip()
             show_format = str(theatre.get("format", "")).strip()
             language = str(theatre.get("language", "")).strip()
+
             template = str(
                 theatre.get("url_template", config.get("url_template", ""))
             ).strip()
 
             if not venue:
                 raise ValueError(f"Missing venue_code for {movie}.")
+
             if "{date}" not in template:
                 raise ValueError(
                     f"URL template for {label!r} must contain {{date}}."
                 )
+
             if "EVENT_CODE" in template:
                 print(
-                    f"WARNING: {label} URL still contains EVENT_CODE placeholder; "
-                    "replace it with a real BookMyShow event code."
+                    f"WARNING: {label} URL still contains EVENT_CODE "
+                    "placeholder; replace it with a real BookMyShow event code."
                 )
 
             url = template.format(
@@ -97,9 +106,13 @@ def load_targets(config):
             )
 
             key = "|".join([
-                movie.casefold(), date, venue.casefold(),
-                screen.casefold(), show_format.casefold(),
-                language.casefold(), url,
+                movie.casefold(),
+                date,
+                venue.casefold(),
+                screen.casefold(),
+                show_format.casefold(),
+                language.casefold(),
+                url,
             ])
 
             targets.append({
@@ -115,7 +128,11 @@ def load_targets(config):
                 "detector": config.get("detector", "bms_date"),
             })
 
-    unique = {target["target_key"]: target for target in targets}
+    unique = {
+        target["target_key"]: target
+        for target in targets
+    }
+
     return list(unique.values())
 
 
@@ -129,11 +146,11 @@ def fetch(target):
                 "api_key": scraper_key,
                 "country_code": "in",
                 "url": target["target_url"],
-               
             },
             headers=HEADERS,
             timeout=90,
         )
+
     else:
         proxy = os.environ.get("PROXY_URL", "").strip()
         proxies = {"http": proxy, "https": proxy} if proxy else None
@@ -155,8 +172,9 @@ def fetch(target):
             timeout=45,
             proxies=proxies,
             headers={
-                "Referer":
+                "Referer": (
                     "https://in.bookmyshow.com/explore/movies-chennai"
+                )
             },
         )
 
@@ -172,9 +190,9 @@ def normalize(value):
     return re.sub(r"[^a-z0-9]", "", str(value).casefold())
 
 
-
 def is_available_bms_date(page, target):
     """Conservatively detect a bookable movie section matching configured labels."""
+
     movie = target["movie"].strip()
     requested = str(target["requested_date"])
     wanted_movie = normalize(movie)
@@ -183,6 +201,7 @@ def is_available_bms_date(page, target):
         r"/buytickets/[^\"'<> ]*/(20\d{6})",
         page,
     )
+
     print(f"  Booking page dates: {sorted(set(page_dates))}")
 
     if requested not in page_dates:
@@ -195,8 +214,10 @@ def is_available_bms_date(page, target):
     )
 
     matching_sections = []
+
     for section in sections:
         plain = re.sub(r"<[^>]+>", " ", section)
+
         if wanted_movie in normalize(plain):
             matching_sections.append(section)
 
@@ -209,6 +230,7 @@ def is_available_bms_date(page, target):
         "format": target.get("format", ""),
         "language": target.get("language", ""),
     }
+
     required_filters = {
         name: value.strip()
         for name, value in required_filters.items()
@@ -226,9 +248,11 @@ def is_available_bms_date(page, target):
         normalized_section = normalize(plain)
 
         missing = [
-            name for name, value in required_filters.items()
+            name
+            for name, value in required_filters.items()
             if normalize(value) not in normalized_section
         ]
+
         if missing:
             print(
                 "  Filter labels not found in movie section: "
@@ -250,6 +274,7 @@ def is_available_bms_date(page, target):
                 button,
                 re.IGNORECASE,
             )
+
             is_disabled = re.search(
                 r'\baria-disabled=\"true\"',
                 button,
@@ -262,10 +287,12 @@ def is_available_bms_date(page, target):
                     "labels and an enabled Book button occur in the same "
                     "movie section."
                 )
+
                 print(
                     "  WARNING: this parser cannot yet prove the labels and "
                     "button belong to the same individual show card."
                 )
+
                 return True
 
     if not saw_matching_labels:
@@ -275,14 +302,19 @@ def is_available_bms_date(page, target):
         )
         return None
 
-    print("  No enabled Book button found in a section with matching labels.")
+    print(
+        "  No enabled Book button found in a section with matching labels."
+    )
+
     return False
 
 
 def is_available(page, target):
     detector = target.get("detector", "bms_date")
+
     if detector == "bms_date":
         return is_available_bms_date(page, target)
+
     raise ValueError(f"Unsupported detector: {detector!r}")
 
 
@@ -304,11 +336,11 @@ def send_telegram(message):
         },
         timeout=30,
     )
+
     response.raise_for_status()
 
     if not response.json().get("ok"):
         raise RuntimeError("Telegram did not confirm the message.")
-
 
 
 def main():
@@ -320,6 +352,7 @@ def main():
         state = {"targets": {}}
 
     states = state.setdefault("targets", {})
+
     if not isinstance(states, dict):
         states = {}
         state["targets"] = states
@@ -331,6 +364,7 @@ def main():
             f"{target['movie']} @ {target['requested_date']} | "
             f"{target['venue_label']}"
         )
+
         print(f"\n[{label}]")
         print(f"  URL: {target['target_url']}")
 
@@ -339,6 +373,7 @@ def main():
         try:
             page = fetch(target)
             available = is_available(page, target)
+
         except Exception as exc:
             print(f"  ERROR: {type(exc).__name__}: {exc}")
             print("  Previous state preserved.")
@@ -349,32 +384,54 @@ def main():
             continue
 
         was_available = bool(previous.get("available", False))
+
         print(f"  available={available} (was {was_available})")
 
+        date = target["requested_date"]
+        pretty_date = f"{date[6:8]}-{date[4:6]}-{date[:4]}"
+
+        print(
+            f"  Movie: {target['movie']}\n"
+            f"  Theatre: {target['venue_label']}\n"
+            f"  Screen: {target.get('screen', '')}\n"
+            f"  Format: {target.get('format', '')}\n"
+            f"  Language: {target.get('language', '')}\n"
+            f"  Date: {pretty_date}\n"
+            f"  Status: {'AVAILABLE' if available else 'NOT AVAILABLE'}"
+        )
+
         if available and not was_available:
-            date = target["requested_date"]
-            pretty_date = f"{date[6:8]}-{date[4:6]}-{date[:4]}"
-            venue = target.get("venue_label") or target.get("venue_code") or ""
+            venue = (
+                target.get("venue_label")
+                or target.get("venue_code")
+                or ""
+            )
+
             venue_line = f"Theatre: {venue}\n" if venue else ""
 
             message = (
-                f"🎬 MATCHING SHOW MAY BE BOOKABLE!\\n\\n"
-                f"Movie: {target.get('movie', 'Movie')}\\n"
+                "🎬 MATCHING SHOW MAY BE BOOKABLE!\n\n"
+                f"Movie: {target.get('movie', 'Movie')}\n"
                 f"{venue_line}"
-                f"Screen: {target.get('screen', 'Not specified')}\\n"
-                f"Format: {target.get('format', 'Not specified')}\\n"
-                f"Language: {target.get('language', 'Not specified')}\\n"
-                f"Date: {pretty_date}\\n\\n"
-                f"Book here: {target['target_url']}\\n\\n"
-                f"Please verify the exact show before payment."
+                f"Screen: {target.get('screen', 'Not specified')}\n"
+                f"Format: {target.get('format', 'Not specified')}\n"
+                f"Language: {target.get('language', 'Not specified')}\n"
+                f"Date: {pretty_date}\n\n"
+                f"Book here: {target['target_url']}\n\n"
+                "Please verify the exact show before payment."
             )
 
             try:
                 send_telegram(message)
                 print("  Telegram alert sent.")
+
             except Exception as exc:
-                print(f"  TELEGRAM ERROR: {type(exc).__name__}: {exc}")
-                print("  Previous state preserved so the alert can retry.")
+                print(
+                    f"  TELEGRAM ERROR: {type(exc).__name__}: {exc}"
+                )
+                print(
+                    "  Previous state preserved so the alert can retry."
+                )
                 continue
 
         states[target["target_key"]] = {
@@ -389,13 +446,17 @@ def main():
         }
 
     save_json(STATE_PATH, state)
-    print("\nFinished checking configured targets.")
 
+    print("\nFinished checking configured targets.")
 
 
 if __name__ == "__main__":
     try:
         main()
+
     except Exception as exc:
-        print(f"FATAL: {type(exc).__name__}: {exc}", file=sys.stderr)
+        print(
+            f"FATAL: {type(exc).__name__}: {exc}",
+            file=sys.stderr,
+        )
         sys.exit(1)
