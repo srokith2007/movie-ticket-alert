@@ -12,7 +12,7 @@
           "screen": "MS-Infinity Vsn",
           "format": "3D",
           "language": "Tamil",
-          "url_template": "https://in.bookmyshow.com/movies/chennai/avengers-doomsday/buytickets/EVENT_CODE/{date}"
+          "url_template": "https://in.bookmyshow.com/cinemas/chennai/pvr-palazzo-the-nexus-vijaya-mall/buytickets/PVPZ/{date}"
         }
       ]
     }
