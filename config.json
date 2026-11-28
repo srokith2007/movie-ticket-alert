@@ -10,7 +10,7 @@
           "venue_code": "PVPZ",
           "venue_label": "PVR Palazzo, The Nexus Vijaya Mall, Chennai",
           "screen": "MS-Infinity Vsn",
-          "format": "2D",
+          "format": "3D",
           "language": "English",
           "url_template": "https://in.bookmyshow.com/movies/chennai/avengers-doomsday/buytickets/EVENT_CODE/{date}"
         }
