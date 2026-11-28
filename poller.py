@@ -435,6 +435,11 @@ def main():
 
         try:
             page = fetch(target)
+            Path("debug_booking_page.html").write_text(
+                page,
+                encoding="utf-8"
+            )
+            print("Saved debug_booking_page.html")
             available = is_available(page, target)
 
         except Exception as exc:
