@@ -246,129 +246,187 @@ class ShowCardParser(HTMLParser):
             node["text"].append(data)
 
 
+def extract_initial_state(page):
+    """Read BookMyShow's embedded initial-state JSON."""
+    scripts = re.findall(
+        r"<script\b[^>]*>(.*?)</script>",
+        page,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+
+    decoder = json.JSONDecoder()
+
+    for script in scripts:
+        marker = "window.__INITIAL_STATE__"
+        marker_index = script.find(marker)
+        if marker_index < 0:
+            continue
+
+        assignment = script.find("=", marker_index + len(marker))
+        if assignment < 0:
+            continue
+
+        raw_json = script[assignment + 1:].strip()
+        try:
+            state, _ = decoder.raw_decode(raw_json)
+            if isinstance(state, dict):
+                return state
+        except json.JSONDecodeError:
+            continue
+
+    return None
+
+
+def find_movie_events(value, wanted_movie):
+    """Recursively find event objects with the requested EventTitle."""
+    matches = []
+
+    if isinstance(value, dict):
+        title = value.get("EventTitle")
+        if title and normalize(title) == wanted_movie:
+            matches.append(value)
+
+        for child in value.values():
+            matches.extend(find_movie_events(child, wanted_movie))
+
+    elif isinstance(value, list):
+        for child in value:
+            matches.extend(find_movie_events(child, wanted_movie))
+
+    return matches
+
+
 def is_available_bms_date(page, target):
     """
-    Detect availability only when all configured labels and an enabled
-    Book button occur inside the same reasonably small div container.
+    Detect a matching show from BookMyShow's embedded showtime JSON.
 
-    If the page structure does not provide enough evidence, return None.
+    True: a matching show has positive available seats and a non-empty
+    BestBuy value, with a non-closed availability status.
+    False: matching show(s) are explicitly marked sold out/unavailable.
+    None: the page does not provide enough evidence.
     """
-    movie = target["movie"].strip()
     requested = str(target["requested_date"])
-    wanted_movie = normalize(movie)
+    wanted_movie = normalize(target["movie"])
 
     page_dates = re.findall(
         r"/buytickets/[^\"'<> ]*/(20\d{6})",
         page,
     )
-
     print(f"  Booking page dates: {sorted(set(page_dates))}")
 
     if requested not in page_dates:
         print("  UNKNOWN: requested date not confirmed in booking URLs.")
         return None
 
-    sections = re.split(
-        r'(?=<div class="sc-1412vr2-0\b)',
-        page,
-    )
-
-    matching_sections = []
-    for section in sections:
-        plain = re.sub(r"<[^>]+>", " ", section)
-        if wanted_movie in normalize(plain):
-            matching_sections.append(section)
-
-    if not matching_sections:
-        print(f"  UNKNOWN: could not identify movie section for {movie}.")
+    state = extract_initial_state(page)
+    if state is None:
+        print("  UNKNOWN: BookMyShow embedded showtime data was not found.")
         return None
 
-    required_filters = {
-        "screen": target.get("screen", "").strip(),
-        "format": target.get("format", "").strip(),
-        "language": target.get("language", "").strip(),
-    }
-    required_filters = {
-        name: value
-        for name, value in required_filters.items()
-        if value
-    }
-
-    if not required_filters:
-        print("  UNKNOWN: no screen/format/language filters configured.")
+    movie_events = find_movie_events(state, wanted_movie)
+    if not movie_events:
+        print(f"  UNKNOWN: could not find movie data for {target['movie']}.")
         return None
 
-    saw_filter_text = False
-    saw_matching_card = False
+    wanted_language = normalize(target.get("language", ""))
+    wanted_format = normalize(target.get("format", ""))
+    wanted_screen = normalize(target.get("screen", ""))
 
-    for section in matching_sections:
-        parser = ShowCardParser()
-        try:
-            parser.feed(section)
-            parser.close()
-        except Exception as exc:
-            print(f"  UNKNOWN: could not parse show-card HTML: {exc}")
+    matching_shows = []
+    saw_movie_variant = False
+
+    for event in movie_events:
+        child_events = event.get("ChildEvents", [])
+        if not isinstance(child_events, list):
             continue
 
-        candidate_nodes = sorted(
-            parser.nodes,
-            key=lambda item: len(" ".join(item["text"])),
-        )
+        for child in child_events:
+            language = normalize(child.get("EventLanguage", ""))
+            dimension = normalize(child.get("EventDimension", ""))
+            event_name = normalize(child.get("EventName", ""))
 
-        for node in candidate_nodes:
-            card_text = " ".join(node["text"])
-            normalized_card = normalize(card_text)
-
-            missing = [
-                name
-                for name, value in required_filters.items()
-                if normalize(value) not in normalized_card
-            ]
-
-            if missing:
+            if wanted_language and wanted_language not in (language + event_name):
+                continue
+            if wanted_format and wanted_format != dimension:
                 continue
 
-            saw_filter_text = True
+            saw_movie_variant = True
 
-            # A very large container may be the whole movie section, not
-            # one show card. Never trust filters found only in such a wrapper.
-            if len(card_text) > 800:
+            showtimes = child.get("ShowTimes", [])
+            if not isinstance(showtimes, list):
                 continue
 
-            if not node["buttons"]:
-                continue
+            for show in showtimes:
+                show_date = str(show.get("ShowDateCode", ""))
+                if show_date != requested:
+                    continue
 
-            saw_matching_card = True
+                screen_name = str(show.get("ScreenName", "")).strip()
+                normalized_screen = normalize(screen_name)
 
-            if any(
-                not button["aria_disabled"] and not button["disabled"]
-                for button in node["buttons"]
-            ):
-                print(
-                    "  VERIFIED MATCH: configured screen, format, language "
-                    "and an enabled Book button occur in the same show-card "
-                    "container."
-                )
-                return True
+                # "Normal" means any regular auditorium, excluding
+                # Infinity Vision. It is not a literal BMS screen name.
+                if wanted_screen in ("normal", "normalscreen", "normalscreens"):
+                    if "infinity" in normalized_screen:
+                        continue
+                elif wanted_screen:
+                    if wanted_screen not in normalized_screen:
+                        continue
 
-    if saw_matching_card:
+                matching_shows.append(show)
+
+    if not saw_movie_variant:
         print(
-            "  NOT AVAILABLE: a matching show-card container was found, "
-            "but its Book button is disabled."
+            "  UNKNOWN: movie was found, but the requested language/format "
+            "variant was not confirmed."
+        )
+        return None
+
+    if not matching_shows:
+        print(
+            "  UNKNOWN: no showtime matched the requested date, language, "
+            "format and screen preference."
+        )
+        return None
+
+    bookable = []
+    explicitly_unavailable = []
+
+    for show in matching_shows:
+        try:
+            seats = int(show.get("BestAvailableSeats", 0) or 0)
+        except (TypeError, ValueError):
+            seats = None
+
+        best_buy = str(show.get("BestBuy", "") or "").strip()
+        avail_status = str(show.get("AvailStatus", "")).strip()
+
+        if seats is not None and seats > 0 and best_buy and avail_status != "3":
+            bookable.append(show)
+        elif seats == 0 and not best_buy and avail_status == "3":
+            explicitly_unavailable.append(show)
+
+    if bookable:
+        show = bookable[0]
+        print(
+            "  VERIFIED MATCH: "
+            f"{show.get('ScreenName', 'Screen unknown')} | "
+            f"{show.get('ShowTime', 'Time unknown')} | "
+            f"{show.get('BestAvailableSeats')} seats reported."
+        )
+        return True
+
+    if len(explicitly_unavailable) == len(matching_shows):
+        print(
+            "  NOT AVAILABLE: matching showtime(s) were found, but "
+            "BookMyShow reports zero available seats."
         )
         return False
 
-    if saw_filter_text:
-        print(
-            "  UNKNOWN: filter labels were found, but not together with a "
-            "Book button inside a sufficiently small show-card container."
-        )
-    else:
-        print(
-            "  UNKNOWN: configured screen/format/language labels were not "
-            "all found together in a show-card container."
-        )
-
+    print(
+        "  UNKNOWN: matching showtime(s) were found, but their booking "
+        "status is inconclusive."
+    )
     print("  No availability alert will be sent for an UNKNOWN result.")
     return None
 
