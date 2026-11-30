@@ -19,6 +19,16 @@
       "language": "English",
       "available": false,
       "checked_at": 1796064637
+    },
+    "paper tiger|20261201|pvpz|regular|2d|english|https://in.bookmyshow.com/cinemas/chennai/pvr-palazzo-the-nexus-vijaya-mall/buytickets/PVPZ/20261201": {
+      "movie": "Paper Tiger",
+      "requested_date": "20261201",
+      "venue_code": "PVPZ",
+      "screen": "Regular",
+      "format": "2D",
+      "language": "English",
+      "match_found": true,
+      "checked_at": 1796066075
     }
   }
 }
