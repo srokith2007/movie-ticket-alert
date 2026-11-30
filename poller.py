@@ -13,11 +13,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 import requests
-Path("debug_booking_page.html").write_text(
-    page,
-    encoding="utf-8"
-)
-print("Saved debug_booking_page.html")
+
 
 ROOT = Path(__file__).resolve().parent
 CONFIG_PATH = Path(os.environ.get("CONFIG_PATH", ROOT / "config.json"))
@@ -440,6 +436,11 @@ def main():
 
         try:
             page = fetch(target)
+            Path("debug_booking_page.html").write_text(
+                page,
+                encoding="utf-8"
+            )
+            print("Saved debug_booking_page.html")
             available = is_available(page, target)
 
         except Exception as exc:
