@@ -29,6 +29,14 @@ jobs:
           SCRAPERAPI_KEY: ${{ secrets.SCRAPERAPI_KEY }}
         run: python poller.py
 
+      - name: Upload debug HTML
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: booking-page-html
+          path: debug_booking_page.html
+          if-no-files-found: warn
+
       - name: Save availability state
         run: |
           if [[ -n "$(git status --porcelain state.json)" ]]; then
@@ -38,3 +46,4 @@ jobs:
             git commit -m "Update movie alert state"
             git push
           fi
+
