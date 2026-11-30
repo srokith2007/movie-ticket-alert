@@ -190,239 +190,159 @@ def normalize(value):
     return re.sub(r"[^a-z0-9]", "", str(value).casefold())
 
 
-def is_regular_screen(card_text):
-    """
-    Treat named standard auditoriums (for example AUDI 1 / AUDI 3) as
-    regular screens. Exclude explicitly branded premium/special formats.
-    """
-    text = str(card_text).casefold()
 
-    special_screen_patterns = (
-        r"\\bimax\\b",
-        r"\\binfinity\\s*vision\\b",
-        r"\\b4\\s*d\\s*x\\b",
-        r"\\bpxl\\b",
-        r"\\bscreen\\s*x\\b",
-        r"\\bdolby\\s*cinema\\b",
-        r"\\bplayhouse\\b",
-        r"\\bluxe\\b",
-        r"\\bonyx\\b",
-        r"\\bice\\b",
-    )
-    if any(re.search(pattern, text, re.IGNORECASE) for pattern in special_screen_patterns):
+def is_regular_screen(screen_name):
+    """Return True only for explicitly named standard auditoriums."""
+    text = str(screen_name or "").strip()
+    if re.search(
+        r"\b(imax|infinity\s*vision|4\s*d\s*x|pxl|screen\s*x|"
+        r"dolby\s*cinema|playhouse|luxe|onyx|ice)\b",
+        text,
+        re.IGNORECASE,
+    ):
         return False
-
-    # BookMyShow commonly identifies standard auditoriums as AUDI 1,
-    # AUDI 2, AUDI 3, etc. Do not treat an unknown label as regular.
-    return bool(re.search(r"\\b(?:audi|auditorium)\\s*[-#]?\\s*\\d+\\b", text, re.IGNORECASE))
-
-
-class ShowCardParser(HTMLParser):
-    """Collect div containers and the Book buttons contained in each one."""
-
-    def __init__(self):
-        super().__init__(convert_charrefs=True)
-        self.stack = []
-        self.nodes = []
-        self.skip_depth = 0
-
-    def handle_starttag(self, tag, attrs):
-        attrs = {key.lower(): (value or "") for key, value in attrs}
-        if tag.lower() in ("script", "style"):
-            self.skip_depth += 1
-            return
-
-        if self.skip_depth:
-            return
-
-        if tag.lower() == "div":
-            node = {"text": [], "buttons": [], "attrs": attrs}
-            self.nodes.append(node)
-            self.stack.append(node)
-
-        if attrs.get("role", "").lower() == "button":
-            aria_label = attrs.get("aria-label", "").strip()
-            if aria_label.casefold().startswith("book"):
-                button = {
-                    "aria_label": aria_label,
-                    "aria_disabled": attrs.get("aria-disabled", "").casefold() == "true",
-                    "disabled": "disabled" in attrs,
-                }
-                # Attach the button to every containing div. A candidate
-                # container must contain both this button and all filter text.
-                for node in self.stack:
-                    node["buttons"].append(button)
-
-    def handle_endtag(self, tag):
-        if tag.lower() in ("script", "style") and self.skip_depth:
-            self.skip_depth -= 1
-            return
-
-        if self.skip_depth:
-            return
-
-        if tag.lower() == "div" and self.stack:
-            self.stack.pop()
-
-    def handle_data(self, data):
-        if self.skip_depth or not data.strip():
-            return
-        for node in self.stack:
-            node["text"].append(data)
-
-
-def is_available_bms_date(page, target):
-    """
-    Detect availability only when all configured labels and an enabled
-    Book button occur inside the same reasonably small div container.
-
-    If the page structure does not provide enough evidence, return None.
-    """
-    movie = target["movie"].strip()
-    requested = str(target["requested_date"])
-    wanted_movie = normalize(movie)
-
-    page_dates = re.findall(
-        r"/buytickets/[^\"'<> ]*/(20\d{6})",
-        page,
+    return bool(
+        re.search(
+            r"\b(?:audi|auditorium)\s*[-#]?\s*\d+\b",
+            text,
+            re.IGNORECASE,
+        )
     )
 
-    print(f"  Booking page dates: {sorted(set(page_dates))}")
 
-    if requested not in page_dates:
-        print("  UNKNOWN: requested date not confirmed in booking URLs.")
-        return None
-
-    sections = re.split(
-        r'(?=<div class="sc-1412vr2-0\b)',
+def extract_initial_state(page):
+    """Read BookMyShow's window.__INITIAL_STATE__ JSON object."""
+    scripts = re.findall(
+        r"<script\b[^>]*>(.*?)</script>",
         page,
+        flags=re.IGNORECASE | re.DOTALL,
     )
-
-    matching_sections = []
-    for section in sections:
-        plain = re.sub(r"<[^>]+>", " ", section)
-        if wanted_movie in normalize(plain):
-            matching_sections.append(section)
-
-    if not matching_sections:
-        print(f"  UNKNOWN: could not identify movie section for {movie}.")
-        return None
-
-    configured_screen = target.get("screen", "").strip()
-    regular_screen_mode = configured_screen.casefold() == "regular"
-
-    required_filters = {
-        "screen": configured_screen,
-        "format": target.get("format", "").strip(),
-        "language": target.get("language", "").strip(),
-    }
-    # "Regular" is a category, not a literal BookMyShow label. Identify
-    # standard AUDI/AUDITORIUM names and reject known premium screen types.
-    if regular_screen_mode:
-        required_filters.pop("screen")
-
-    required_filters = {
-        name: value
-        for name, value in required_filters.items()
-        if value
-    }
-
-    if not required_filters:
-        print("  UNKNOWN: no screen/format/language filters configured.")
-        return None
-
-    saw_filter_text = False
-    saw_matching_card = False
-
-    for section in matching_sections:
-        parser = ShowCardParser()
-        try:
-            parser.feed(section)
-            parser.close()
-        except Exception as exc:
-            print(f"  UNKNOWN: could not parse show-card HTML: {exc}")
+    for script in scripts:
+        if "window.__INITIAL_STATE__" not in script:
             continue
-
-        candidate_nodes = sorted(
-            parser.nodes,
-            key=lambda item: len(" ".join(item["text"])),
-        )
-
-        for node in candidate_nodes:
-            card_text = " ".join(node["text"])
-            normalized_card = normalize(card_text)
-
-            if regular_screen_mode and not is_regular_screen(card_text):
-                continue
-
-            missing = [
-                name
-                for name, value in required_filters.items()
-                if normalize(value) not in normalized_card
-            ]
-
-            if missing:
-                continue
-
-            saw_filter_text = True
-
-            # A very large container may be the whole movie section, not
-            # one show card. Never trust filters found only in such a wrapper.
-            if len(card_text) > 800:
-                continue
-
-            if not node["buttons"]:
-                continue
-
-            saw_matching_card = True
-
-            if any(
-                not button["aria_disabled"] and not button["disabled"]
-                for button in node["buttons"]
-            ):
-                print(
-                    "  VERIFIED MATCH: configured screen, format, language "
-                    "and an enabled Book button occur in the same show-card "
-                    "container."
-                )
-                return True
-
-    if saw_matching_card:
-        print(
-            "  NOT AVAILABLE: a matching show-card container was found, "
-            "but its Book button is disabled."
-        )
-        return False
-
-    if saw_filter_text:
-        print(
-            "  UNKNOWN: filter labels were found, but not together with a "
-            "Book button inside a sufficiently small show-card container."
-        )
-    else:
-        if regular_screen_mode:
-            print(
-                "  UNKNOWN: no regular AUDI/AUDITORIUM show card with the "
-                "configured format/language and Book button was confirmed."
-            )
-        else:
-            print(
-                "  UNKNOWN: configured screen/format/language labels were not "
-                "all found together in a show-card container."
-            )
-
-    print("  No availability alert will be sent for an UNKNOWN result.")
+        try:
+            _, payload = script.split("=", 1)
+            payload = payload.strip().rstrip(";").strip()
+            return json.loads(payload)
+        except (ValueError, json.JSONDecodeError):
+            continue
     return None
 
 
-def is_available(page, target):
-    detector = target.get("detector", "bms_date")
+def find_matching_show(page, target):
+    """
+    Find a show listed in BookMyShow's embedded showtime data.
+    This confirms a matching show listing, NOT live seat availability.
+    Returns (status, show): MATCH, NO_MATCH, or UNKNOWN.
+    """
+    requested = str(target["requested_date"])
+    venue = target["venue_code"]
+    state = extract_initial_state(page)
 
-    if detector == "bms_date":
-        return is_available_bms_date(page, target)
+    if not isinstance(state, dict):
+        print("  UNKNOWN: BookMyShow embedded showtime data was not found.")
+        return "UNKNOWN", None
 
-    raise ValueError(f"Unsupported detector: {detector!r}")
+    queries = (
+        state.get("venueShowtimesFunctionalApi", {})
+        .get("queries", {})
+    )
+    query_key = f"getShowtimesByVenue-{venue}-{requested}"
+    query = queries.get(query_key)
 
+    if not isinstance(query, dict):
+        # Fallback: find a query key containing the configured venue and date.
+        query = next(
+            (
+                value for key, value in queries.items()
+                if venue.casefold() in str(key).casefold()
+                and requested in str(key)
+                and isinstance(value, dict)
+            ),
+            None,
+        )
+
+    if not isinstance(query, dict):
+        print("  UNKNOWN: no embedded showtime query matched this venue/date.")
+        return "UNKNOWN", None
+
+    data = query.get("data", {})
+    transformed = data.get("showDetailsTransformed", {}) if isinstance(data, dict) else {}
+    events = transformed.get("Event", []) if isinstance(transformed, dict) else []
+
+    if not isinstance(events, list):
+        print("  UNKNOWN: embedded showtime event list has an unexpected format.")
+        return "UNKNOWN", None
+
+    wanted_movie = normalize(target["movie"])
+    wanted_format = normalize(target.get("format", ""))
+    wanted_language = normalize(target.get("language", ""))
+    configured_screen = target.get("screen", "").strip()
+    regular_mode = configured_screen.casefold() == "regular"
+
+    matching_movie_seen = False
+
+    for event in events:
+        if not isinstance(event, dict):
+            continue
+        event_title = str(event.get("EventTitle", ""))
+        if wanted_movie not in normalize(event_title):
+            continue
+
+        matching_movie_seen = True
+        children = event.get("ChildEvents", [])
+        if not isinstance(children, list):
+            continue
+
+        for child in children:
+            if not isinstance(child, dict):
+                continue
+
+            language = str(child.get("EventLanguage", ""))
+            dimension = str(child.get("EventDimension", ""))
+            if wanted_language and normalize(language) != wanted_language:
+                continue
+            if wanted_format and normalize(dimension) != wanted_format:
+                continue
+
+            showtimes = child.get("ShowTimes", [])
+            if not isinstance(showtimes, list):
+                continue
+
+            for show in showtimes:
+                if not isinstance(show, dict):
+                    continue
+                show_date = str(
+                    show.get("ShowDateCode")
+                    or str(show.get("ShowDateTime", ""))[:8]
+                )
+                if show_date != requested:
+                    continue
+
+                screen_name = str(show.get("ScreenName", "")).strip()
+                if regular_mode:
+                    if not is_regular_screen(screen_name):
+                        continue
+                elif configured_screen and normalize(screen_name) != normalize(configured_screen):
+                    continue
+
+                return "MATCH", {
+                    "movie": event_title,
+                    "screen": screen_name or "Not specified",
+                    "format": dimension or target.get("format", ""),
+                    "language": language or target.get("language", ""),
+                    "time": str(show.get("ShowTime", "")),
+                    "session_id": str(show.get("SessionId", "")),
+                }
+
+    if not matching_movie_seen:
+        print(f"  NO MATCH: movie '{target['movie']}' is not listed for this venue/date.")
+    else:
+        print(
+            "  NO MATCH: movie is listed, but no show matched the configured "
+            "screen, format, and language."
+        )
+    return "NO_MATCH", None
 
 def send_telegram(message):
     token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
@@ -458,7 +378,6 @@ def main():
         state = {"targets": {}}
 
     states = state.setdefault("targets", {})
-
     if not isinstance(states, dict):
         states = {}
         state["targets"] = states
@@ -470,7 +389,6 @@ def main():
             f"{target['movie']} @ {target['requested_date']} | "
             f"{target['venue_label']}"
         )
-
         print(f"\n[{label}]")
         print(f"  URL: {target['target_url']}")
 
@@ -478,72 +396,60 @@ def main():
 
         try:
             page = fetch(target)
-            Path("debug_booking_page.html").write_text(
-                page,
-                encoding="utf-8"
-            )
+            Path("debug_booking_page.html").write_text(page, encoding="utf-8")
             print("Saved debug_booking_page.html")
-            available = is_available(page, target)
-
+            status, show = find_matching_show(page, target)
         except Exception as exc:
             print(f"  ERROR: {type(exc).__name__}: {exc}")
             print("  Previous state preserved.")
             continue
 
-        if available is None:
+        if status == "UNKNOWN":
             print("  UNKNOWN: keeping previous state; will retry next run.")
             continue
 
-        was_available = bool(previous.get("available", False))
+        match_found = status == "MATCH"
+        was_match_found = bool(previous.get("match_found", False))
 
-        print(f"  available={available} (was {was_available})")
-
-        date = target["requested_date"]
-        pretty_date = f"{date[6:8]}-{date[4:6]}-{date[:4]}"
-
-        print(
-            f"  Movie: {target['movie']}\n"
-            f"  Theatre: {target['venue_label']}\n"
-            f"  Screen: {target.get('screen', '')}\n"
-            f"  Format: {target.get('format', '')}\n"
-            f"  Language: {target.get('language', '')}\n"
-            f"  Date: {pretty_date}\n"
-            f"  Status: {'AVAILABLE' if available else 'NOT AVAILABLE'}"
-        )
-
-        if available and not was_available:
-            venue = (
-                target.get("venue_label")
-                or target.get("venue_code")
-                or ""
+        if match_found:
+            date = target["requested_date"]
+            pretty_date = f"{date[6:8]}-{date[4:6]}-{date[:4]}"
+            print("  MATCH FOUND: show is listed in BookMyShow showtime data.")
+            print(
+                f"  Movie: {show['movie']}\n"
+                f"  Theatre: {target['venue_label']}\n"
+                f"  Screen: {show['screen']}\n"
+                f"  Format: {show['format']}\n"
+                f"  Language: {show['language']}\n"
+                f"  Time: {show['time'] or 'Not provided'}\n"
+                f"  Date: {pretty_date}\n"
+                "  Booking status: NOT VERIFIED by this detector"
             )
 
-            venue_line = f"Theatre: {venue}\n" if venue else ""
-
-            message = (
-                "🎬 MATCHING SHOW MAY BE BOOKABLE!\n\n"
-                f"Movie: {target.get('movie', 'Movie')}\n"
-                f"{venue_line}"
-                f"Screen: {target.get('screen', 'Not specified')}\n"
-                f"Format: {target.get('format', 'Not specified')}\n"
-                f"Language: {target.get('language', 'Not specified')}\n"
-                f"Date: {pretty_date}\n\n"
-                f"Book here: {target['target_url']}\n\n"
-                "Please verify the exact show before payment."
-            )
-
-            try:
-                send_telegram(message)
-                print("  Telegram alert sent.")
-
-            except Exception as exc:
-                print(
-                    f"  TELEGRAM ERROR: {type(exc).__name__}: {exc}"
+            if not was_match_found:
+                message = (
+                    "🎬 MATCHING SHOW LISTED ON BOOKMYSHOW\n\n"
+                    f"Movie: {show['movie']}\n"
+                    f"Theatre: {target['venue_label']}\n"
+                    f"Screen: {show['screen']}\n"
+                    f"Format: {show['format']}\n"
+                    f"Language: {show['language']}\n"
+                    f"Show time: {show['time'] or 'Not provided'}\n"
+                    f"Date: {pretty_date}\n\n"
+                    f"Check booking here: {target['target_url']}\n\n"
+                    "Note: This alert confirms that the matching show is "
+                    "listed. It does NOT confirm that seats are currently "
+                    "available or that booking is enabled."
                 )
-                print(
-                    "  Previous state preserved so the alert can retry."
-                )
-                continue
+                try:
+                    send_telegram(message)
+                    print("  Telegram match alert sent.")
+                except Exception as exc:
+                    print(f"  TELEGRAM ERROR: {type(exc).__name__}: {exc}")
+                    print("  Previous state preserved so the alert can retry.")
+                    continue
+        else:
+            print("  NO MATCHING SHOW: configured filters did not match.")
 
         states[target["target_key"]] = {
             "movie": target["movie"],
@@ -552,22 +458,17 @@ def main():
             "screen": target.get("screen", ""),
             "format": target.get("format", ""),
             "language": target.get("language", ""),
-            "available": available,
+            "match_found": match_found,
             "checked_at": int(time.time()),
         }
 
     save_json(STATE_PATH, state)
-
     print("\nFinished checking configured targets.")
 
 
 if __name__ == "__main__":
     try:
         main()
-
     except Exception as exc:
-        print(
-            f"FATAL: {type(exc).__name__}: {exc}",
-            file=sys.stderr,
-        )
+        print(f"FATAL: {type(exc).__name__}: {exc}", file=sys.stderr)
         sys.exit(1)
