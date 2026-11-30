@@ -9,7 +9,7 @@
         {
           "venue_code": "PVPZ",
           "venue_label": "PVR Palazzo, The Nexus Vijaya Mall, Chennai",
-          "screen": "MS-Infinity Vsn",
+          "screen": "Normal",
           "format": "2D",
           "language": "English",
           "url_template": "https://in.bookmyshow.com/cinemas/chennai/pvr-palazzo-the-nexus-vijaya-mall/buytickets/PVPZ/{date}"
