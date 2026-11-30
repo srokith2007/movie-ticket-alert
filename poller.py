@@ -13,6 +13,11 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 import requests
+Path("debug_booking_page.html").write_text(
+    page,
+    encoding="utf-8"
+)
+print("Saved debug_booking_page.html")
 
 ROOT = Path(__file__).resolve().parent
 CONFIG_PATH = Path(os.environ.get("CONFIG_PATH", ROOT / "config.json"))
