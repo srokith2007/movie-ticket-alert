@@ -1,3 +1,26 @@
 {
-  "targets": {}
+  "targets": {
+    "avengers: doomsday|20261217|pvpz|regular|2d|english|https://in.bookmyshow.com/cinemas/chennai/pvr-palazzo-the-nexus-vijaya-mall/buytickets/PVPZ/20261217": {
+      "movie": "Avengers: Doomsday",
+      "requested_date": "20261217",
+      "venue_code": "PVPZ",
+      "screen": "Regular",
+      "format": "2D",
+      "language": "English",
+      "bookable": false,
+      "last_status": "NO_MATCH",
+      "checked_at": 1797325449
+    },
+    "avengers: doomsday|20261218|pvpz|ms infvsn|2d|english|https://in.bookmyshow.com/cinemas/chennai/pvr-palazzo-the-nexus-vijaya-mall/buytickets/PVPZ/20261218": {
+      "movie": "Avengers: Doomsday",
+      "requested_date": "20261218",
+      "venue_code": "PVPZ",
+      "screen": "MS INFVSN",
+      "format": "2D",
+      "language": "English",
+      "bookable": false,
+      "last_status": "NO_MATCH",
+      "checked_at": 1797325452
+    }
+  }
 }
