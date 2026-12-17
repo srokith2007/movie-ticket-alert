@@ -18,9 +18,9 @@
       "screen": "MS INFVSN",
       "format": "2D",
       "language": "English",
-      "bookable": false,
-      "last_status": "NO_MATCH",
-      "checked_at": 1797506155
+      "bookable": true,
+      "last_status": "BOOKABLE",
+      "checked_at": 1797507098
     }
   }
 }
